@@ -2,8 +2,8 @@
 date: 2026-12-15 17:45
 machine: DESKTOP-S0H1IF1
 project: freezer-scan
-status: in-progress
-next_step: Frank OKs push + go-live; then deploy to monitors2 per HANDOFF.md section 0
+status: done
+next_step: Frank adds spools and tries the phone camera; print-queue switch-over in a 3D-box session
 ---
 
 # Filament spool inventory (sibling of the freezer list)
@@ -39,3 +39,11 @@ next_step: Frank OKs push + go-live; then deploy to monitors2 per HANDOFF.md sec
 ## Open items
 - Frank: OK to push 3 branches / PRs, and OK to go live on monitors2.
 - Print queue switch-over is for a session on the 3D box (print-queue HANDOFF section 4).
+
+## Deploy (same day, after Frank's "push it and deploy it")
+- Pushed `spools`, `filament-tile`; PRs builtatthedesk/freezer-scan#17 (squash-merged `0fd6704`) and whateverdot/webrelays#12 (open: also carries unmerged planka-tile commits).
+- print-queue has no GitHub remote: its handoff branch stays local.
+- monitors2: backups (helper public, .env, freezer_data tgz), Telegram vars added to .env, `git pull` + compose up --build, helper public rsynced.
+- Checks: freezer 187 items before and after; `/api/spools` OK on :8080 and helper :8795; read key 403; no key 401; slot `use` with empty store -> clear 404; Telegram env present in container; nightly backup wrote both files.
+- WebRelays: only `www/index.html` copied (live matched planka-tile first); tile shows on :8300.
+- Not checked: HTTPS tailnet names from this PC (its Tailscale was stuck "starting"); real phone camera; real Telegram message.
