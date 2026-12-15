@@ -6,6 +6,8 @@ page sends, and answers with the foods it sees. Meant to sit behind
 
     POST /suggest   header x-key: <WRITE_KEY>   body {"image": "data:image/jpeg;base64,..."}
                     -> {"items": [{"name", "brand", "count", "date"}]}
+    POST /spool-read  same, photo of a filament spool's maker label
+                    -> {"spool": {"brand", "material", "colour", "hex", "netG"}}  (null = unreadable)
     POST /print     header x-key   body {"image": "data:image/png;base64,..."}  (one finished label)
                     optional "printer": one of LABEL_PRINTER (default: the first)
                     -> {"ok": true, "printer": ...}  printed with label-print
@@ -250,11 +252,12 @@ def print_label(png: bytes, printer: str, size: str = "") -> None:
         raise RuntimeError(f"labelprint exit {proc.returncode}: {(proc.stderr or proc.stdout)[-300:]}")
 
 
-def ask_claude(jpeg: bytes) -> list[dict]:
+def run_claude(jpeg: bytes, prompt: str) -> dict:
+    """Photo + prompt ({path} = the photo) -> the JSON object Claude answers with."""
     with tempfile.TemporaryDirectory(prefix="freezer-photo-") as tmp:
         photo = Path(tmp) / "photo.jpg"
         photo.write_bytes(jpeg)
-        cmd = [CLAUDE_BIN, "-p", PROMPT.format(path=photo, year=dt.date.today().year),
+        cmd = [CLAUDE_BIN, "-p", prompt.format(path=photo, year=dt.date.today().year),
                "--allowedTools", "Read", "--model", MODEL,
                "--output-format", "json", "--no-session-persistence"]
         proc = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True,
@@ -268,6 +271,13 @@ def ask_claude(jpeg: bytes) -> list[dict]:
     text = str(envelope.get("result", ""))
     m = re.search(r"\{.*\}", text, re.DOTALL)
     data = json.loads(m.group(0) if m else text)
+    if not isinstance(data, dict):
+        raise RuntimeError("reply was not a JSON object")
+    return data
+
+
+def ask_claude(jpeg: bytes) -> list[dict]:
+    data = run_claude(jpeg, PROMPT)
     out = []
     for i in (data.get("items") or [])[:20]:
         name = re.sub(r"\s+", " ", str(i.get("name") or "")).strip()[:60]
@@ -283,6 +293,36 @@ def ask_claude(jpeg: bytes) -> list[dict]:
             brand = None
         out.append({"name": name, "brand": brand, "count": count, "date": date})
     return out
+
+
+SPOOL_PROMPT = """Read the photo at {path}. It shows the maker's label (sticker, box or side of the spool) of one spool of 3D-printer filament.
+Read what is printed on it. Never invent: anything you can't read -> null.
+- brand: the maker or brand as printed ("Bambu Lab", "eSun", "Sunlu", "Elegoo"); null if there is none.
+- material: the filament type in capitals as printed, with a finish if one is printed: "PLA", "PLA MATTE", "PLA SILK", "PLA+", "PETG", "PETG-CF", "ABS", "ASA", "TPU 95A".
+- colour: the colour name as printed, in a few words ("Galaxy Black", "Red"); if no name is printed but the filament or label shows the colour, a plain one-word colour.
+- hex: a #RRGGBB close to the filament colour if you can see the filament or a printed colour swatch, else null.
+- netG: net filament weight in grams (1 kg -> 1000, 0.5 kg -> 500, 250 g -> 250); never the gross weight or the spool weight; null if not printed.
+Reply with ONLY this JSON, nothing else: {{"brand": null, "material": null, "colour": null, "hex": null, "netG": null}}"""
+
+
+def _clean(v, n: int) -> str | None:
+    t = re.sub(r"\s+", " ", str(v or "")).strip()[:n]
+    return None if not t or t.lower() in ("null", "none", "unknown") or re.match(r"^(SPOOL|LOC|CMD|BIN|ID):", t, re.I) else t
+
+
+def read_spool(jpeg: bytes) -> dict:
+    d = run_claude(jpeg, SPOOL_PROMPT)
+    mat = _clean(d.get("material"), 30)
+    hexv = str(d.get("hex") or "").strip()
+    raw = d.get("netG")
+    try:
+        net = None if isinstance(raw, bool) else int(round(float(raw)))
+    except (TypeError, ValueError, OverflowError):
+        net = None
+    return {"brand": _clean(d.get("brand"), 40), "material": mat.upper() if mat else None,
+            "colour": _clean(d.get("colour"), 40),
+            "hex": hexv.lower() if re.fullmatch(r"#[0-9a-fA-F]{6}", hexv) else None,
+            "netG": net if net and 1 <= net <= 10000 else None}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -381,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.proxy()
         # tailscale serve may or may not strip its mount path, so match the tail.
         route = self.path.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
-        if route not in ("suggest", "print"):
+        if route not in ("suggest", "print", "spool-read"):
             return self.reply(404, {"error": "not found"})
         if not self.key_ok():
             return self.reply(401, {"error": "This link is missing its key."})
@@ -404,12 +444,18 @@ class Handler(BaseHTTPRequestHandler):
         if not ONE_AT_A_TIME.acquire(timeout=TIMEOUT):
             return self.reply(503, {"error": "Busy with another photo. Try again in a minute."})
         try:
-            items = ask_claude(jpeg)
+            if route == "spool-read":
+                spool = read_spool(jpeg)
+            else:
+                items = ask_claude(jpeg)
         except Exception as e:  # noqa: BLE001 - any failure is a "try again"
-            log(f"suggest failed: {type(e).__name__}: {e}")
+            log(f"{route} failed: {type(e).__name__}: {e}")
             return self.reply(502, {"error": "Couldn't read the photo just now. Try again, or type it in."})
         finally:
             ONE_AT_A_TIME.release()
+        if route == "spool-read":
+            log(f"spool-read ok: {sum(v is not None for v in spool.values())}/5 fields")
+            return self.reply(200, {"spool": spool})
         log(f"suggest ok: {len(items)} item(s)")
         self.reply(200, {"items": items})
 

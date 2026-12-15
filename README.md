@@ -95,7 +95,10 @@ demo `spools-demo`), its own pages and its own labels. Same keys.
   received, how many: a 4-pack is 4 spools), then the label maker opens with one label per
   spool. Counts per material + colour ("Red PETG: 2 on the shelf, 1 in AMS 1"), every spool
   oldest received first, grams left (tap a spool to weigh it in, edit or reprint), filters,
-  **Reorder** list and settings (reorder limit, drying table).
+  **Reorder** list and settings (reorder limit, drying table). **Fill from photo**: photograph
+  one spool's maker label and the form fills in brand, material, colour and net grams (the
+  photo helper's `POST /spool-read`, `claude -p` like the food photos; anything it can't read
+  is left for you to type).
 - **`spool-scan.html`**: scan a spool (camera, Bluetooth scanner or type its number) and tap
   where it is now: Shelf / Dryer / AMS 1-4 / External / Empty. One spool per AMS slot and on
   External: putting one where another is offers to send the old one back to the shelf.
