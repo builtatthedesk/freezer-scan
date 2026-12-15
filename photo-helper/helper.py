@@ -271,7 +271,9 @@ def run_claude(jpeg: bytes, prompt: str) -> dict:
     text = str(envelope.get("result", ""))
     m = re.search(r"\{.*\}", text, re.DOTALL)
     data = json.loads(m.group(0) if m else text)
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        raise RuntimeError("reply was not a JSON object")
+    return data
 
 
 def ask_claude(jpeg: bytes) -> list[dict]:
@@ -312,9 +314,10 @@ def read_spool(jpeg: bytes) -> dict:
     d = run_claude(jpeg, SPOOL_PROMPT)
     mat = _clean(d.get("material"), 30)
     hexv = str(d.get("hex") or "").strip()
+    raw = d.get("netG")
     try:
-        net = int(round(float(d.get("netG"))))
-    except (TypeError, ValueError):
+        net = None if isinstance(raw, bool) else int(round(float(raw)))
+    except (TypeError, ValueError, OverflowError):
         net = None
     return {"brand": _clean(d.get("brand"), 40), "material": mat.upper() if mat else None,
             "colour": _clean(d.get("colour"), 40),

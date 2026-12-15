@@ -261,7 +261,7 @@
       const put = (id, v, name) => { if (v != null && v !== "") { $(id).value = v; got.push(name); } else missed.push(name); };
       put("a-brand", sp.brand, "brand"); put("a-mat", sp.material, "material"); put("a-col", sp.colour, "colour"); put("a-net", sp.netG, "weight");
       if (sp.hex) { $("a-hex").value = sp.hex; hexTouched = true; }
-      else $("a-col").dispatchEvent(new Event("change"));
+      else { hexTouched = false; $("a-hex").value = "#cccccc"; $("a-col").dispatchEvent(new Event("change")); }
       say(got.length ? `Filled in ${got.join(", ")}${missed.length ? "; couldn't read " + missed.join(", ") : ""}. Check it, then add.` : "Couldn't read anything off that photo. Try closer, or type it in.");
     } catch (err) { say(err.message); }
     finally { $("a-photo").disabled = false; }
