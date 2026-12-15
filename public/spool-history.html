@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Spool history</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧵</text></svg>">
+<link rel="stylesheet" href="spools.css">
+<style>
+  .ev { display:grid; grid-template-columns:60px 1fr; gap:2px 10px; padding:9px 14px; }
+  .t { color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; }
+  .act { display:inline-block; font-size:12px; font-weight:700; border-radius:6px; padding:1px 7px; margin-right:6px; color:#fff; background:var(--muted); }
+  .act.added { background:var(--in); } .act.used, .act.emptied { background:var(--out); } .act.removed { background:var(--err); } .act.moved { background:var(--accent); }
+  .more { grid-column:2; color:var(--muted); font-size:13px; }
+  .bar2 { display:flex; gap:8px; align-items:center; justify-content:space-between; margin:0 0 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🕑 Spool history</h1>
+  <p class="sub"><a id="back" href="spools.html">Back to the spools</a> · <span id="sub">Loading…</span></p>
+  <div class="filters">
+    <input id="q" class="wide" type="search" placeholder="Search a spool, colour, material or job" aria-label="Search">
+    <div><label class="f" for="action">What happened</label><select id="action">
+      <option value="">Everything</option><option value="moved">Moved</option><option value="used">Printed (grams used)</option>
+      <option value="weighed">Weighed</option><option value="added">Added</option><option value="emptied">Used up</option><option value="other">Edited, removed</option></select></div>
+    <div><label class="f" for="from">From</label><input id="from" type="date"></div>
+  </div>
+  <div class="bar2"><span class="sub" id="count" style="margin:0"></span><button type="button" class="alt" id="csv">Download CSV</button></div>
+  <div id="out"></div>
+</div>
+<script src="spools-common.js"></script>
+<script>
+(() => {
+  "use strict";
+  const { $, api, key, keyHash, esc, placeName } = SP;
+  $("back").href = "spools.html" + keyHash;
+  let events = [];
+  const label = { added: "Added", moved: "Moved", used: "Printed", weighed: "Weighed", emptied: "Used up", edited: "Edited", removed: "Removed" };
+  const local = (iso) => new Date(iso);
+  const dayKey = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  function detail(e){
+    if (e.action === "moved") return `${placeName(e.from)} → ${placeName(e.to)}` + (e.tempC ? ` · ${e.tempC} °C ${e.hours} h` : "") + (e.dried ? ` · dried ${e.dried} h` : "") + (e.note ? ` · ${e.note}` : "");
+    if (e.action === "used") return `−${e.grams} g (${e.from} → ${e.to} g)` + (e.job ? ` · ${e.job}` : "") + (e.shelf ? ` · ${placeName(e.shelf)}` : "");
+    if (e.action === "weighed") return `${e.from} → ${e.to} g`;
+    if (e.action === "added") return `${e.grams} g, on the shelf`;
+    if (e.action === "emptied") return `from ${placeName(e.from)}` + (e.grams ? ` (${e.grams} g were still on the list)` : "");
+    if (e.action === "edited") return `${e.field}: ${e.from || "—"} → ${e.to || "—"}`;
+    if (e.action === "removed") return `taken off the list (was ${placeName(e.from)})`;
+    return "";
+  }
+  function shown(){
+    const q = $("q").value.trim().toLowerCase(), a = $("action").value, from = $("from").value;
+    return events.filter(e => (!q || [e.id, e.text, e.job, e.ref].join(" ").toLowerCase().includes(q)) &&
+      (!a || (a === "other" ? ["edited", "removed"].includes(e.action) : e.action === a)) &&
+      (!from || dayKey(local(e.at)) >= from));
+  }
+  function render(){
+    const list = shown();
+    $("count").textContent = `${list.length} change${list.length === 1 ? "" : "s"}`;
+    if (!list.length) { $("out").innerHTML = '<ul><li class="empty">Nothing yet.</li></ul>'; return; }
+    let html = "", day = "";
+    for (const e of list) {
+      const d = local(e.at), k = dayKey(d);
+      if (k !== day) { if (day) html += "</ul>"; day = k; html += `<h2>${d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</h2><ul>`; }
+      html += `<li class="ev"><span class="t">${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span><span><span class="act ${esc(e.action)}">${esc(label[e.action] || e.action)}</span><b>${esc(e.text)}</b> <span class="muted">${esc(e.id)}</span></span><span class="more">${esc(detail(e))}</span></li>`;
+    }
+    $("out").innerHTML = html + "</ul>";
+  }
+  $("csv").onclick = () => {
+    const cols = ["at", "id", "text", "action", "from", "to", "grams", "job", "ref", "device"];
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = [cols.join(","), ...shown().map(e => cols.map(c => q(e[c])).join(","))].join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = `spool-history-${dayKey(new Date())}.csv`; a.click();
+  };
+  for (const id of ["q", "action", "from"]) $(id).addEventListener("input", render);
+  if (!key) { $("sub").textContent = "Open this page from your link once."; return; }
+  api("GET", "spools/history").then(r => { events = r.events; $("sub").textContent = `${events.length} changes recorded` + (r.demo ? " · demo" : ""); render(); })
+    .catch(e => { $("sub").textContent = e.message; });
+})();
+</script>
+</body>
+</html>

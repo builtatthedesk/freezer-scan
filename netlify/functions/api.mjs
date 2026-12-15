@@ -26,11 +26,13 @@
 // History (public/history.html): every change to a label, recorded on the server.
 //   GET    /api/history                  read key -> { events (newest first), months, canWrite }
 //   DELETE /api/history?before=YYYY-MM   write key, clears every month before it
+// Filament spools (/api/spools/...): see netlify/lib/spools.mjs.
 // Keys come from the READ_KEY / WRITE_KEY env vars and arrive in the x-key header.
 // With DEMO=1 the key "demo" opens a separate sample list anyone may scan into;
 // it is reset to the sample food whenever it is more than a day old.
 import { getStore } from "@netlify/blobs";
 import { suggestLabels, labelAiReady } from "../lib/label-ai.mjs";
+import { spoolsApi } from "../lib/spools.mjs";
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -315,6 +317,8 @@ export default async (req) => {
 
   const store = getStore({ name: demo ? "freezer-demo" : "freezer", consistency: "strong" });
   const path = new URL(req.url).pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
+  // Filament spools: their own store and code (netlify/lib/spools.mjs), same keys.
+  if (path[0] === "spools") return spoolsApi(req, path.slice(1), { getStore, canWrite, demo });
 
   if (req.method === "GET" && path[0] === "items" && !path[1]) {
     const items = await readItems(store, demo);

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Scan a spool</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧵</text></svg>">
+<link rel="stylesheet" href="spools.css">
+<style>
+  .scanbar { display:flex; gap:8px; margin:0 0 10px; }
+  .scanbar button { flex:1; min-height:56px; font-size:18px; }
+  #camview { position:fixed; inset:0; background:#000; z-index:10; display:flex; flex-direction:column; }
+  #camview[hidden] { display:none; }
+  #cam-video { flex:1; width:100%; object-fit:cover; min-height:0; }
+  #cam-aim { position:absolute; left:50%; top:40%; width:62vmin; height:62vmin; transform:translate(-50%,-50%); border:3px solid rgba(255,255,255,.8); border-radius:18px; pointer-events:none; transition:border-color .2s; }
+  #cam-aim.hit { border-color:#3fb950; }
+  .cam-foot { padding:10px 14px 18px; display:flex; gap:8px; align-items:center; color:#fff; }
+  .cam-foot span { flex:1; }
+  #spool { margin:10px 0; }
+  .head { display:flex; gap:12px; align-items:center; }
+  .head .sw { width:44px; height:44px; flex-basis:44px; }
+  .head b { font-size:20px; }
+  .places { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:12px 0 4px; }
+  .places button { min-height:58px; padding:6px; font-size:15px; background:var(--card); color:var(--ink); border:1px solid var(--line); flex-direction:column; }
+  .places button small { font-weight:400; color:var(--muted); font-size:11px; display:block; }
+  .places button.here { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .places button.here small { color:#fff; }
+  .places .wide2 { grid-column:span 2; }
+  .result { border-radius:12px; padding:10px 14px; margin:10px 0; font-weight:600; }
+  .result.ok { background:color-mix(in srgb, var(--in) 18%, transparent); }
+  .result.err { background:color-mix(in srgb, var(--err) 18%, transparent); color:var(--err); }
+  .slots li.plain small { color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧵 Scan a spool</h1>
+  <p class="sub"><a id="to-list" href="spools.html">Back to the spools</a> · <span id="sub">Loading…</span></p>
+
+  <div class="scanbar"><button type="button" id="cam-btn">📷 Scan with camera</button></div>
+  <form id="manual" class="grid2" style="grid-template-columns:1fr auto">
+    <input id="manual-in" placeholder="or type a spool ID, e.g. SP-0001" autocomplete="off" aria-label="Spool ID">
+    <button type="submit" class="alt">Open</button>
+  </form>
+  <p class="hint">A Bluetooth scanner works too: just scan.</p>
+
+  <div id="result" class="result" hidden role="status"></div>
+
+  <section id="spool" class="card" hidden>
+    <div class="head"><span id="s-sw"></span><div class="who"><b id="s-name"></b><small id="s-meta"></small></div></div>
+    <div class="places" id="places"></div>
+    <form id="dry" class="form" hidden>
+      <p><b id="dry-q"></b></p>
+      <div class="grid2">
+        <div><label class="f" for="dry-t">Temperature (°C)</label><input id="dry-t" type="number" min="1" max="120" required></div>
+        <div><label class="f" for="dry-h">Hours</label><input id="dry-h" type="number" min="0.5" max="72" step="0.5" required></div>
+      </div>
+      <label><input type="checkbox" id="dry-save" checked style="width:auto;min-height:0"> Remember for <span id="dry-mat"></span></label>
+      <div class="btns"><button type="submit">Start drying</button><button type="button" class="alt" id="dry-cancel">Cancel</button></div>
+    </form>
+    <form id="weigh" class="grid2" style="grid-template-columns:1fr auto;margin-top:10px">
+      <div><label class="f" for="w-g">Grams left (weigh it, net)</label><input id="w-g" type="number" min="0" max="10000" step="any"></div>
+      <button type="submit" class="alt" style="align-self:end">Save grams</button>
+    </form>
+  </section>
+
+  <h2>Printer and dryer now</h2>
+  <ul class="slots" id="slots"></ul>
+</div>
+
+<div id="camview" hidden>
+  <video id="cam-video" playsinline muted></video>
+  <div id="cam-aim"></div>
+  <div class="cam-foot"><span id="cam-tip">Point at a spool label</span><button type="button" id="cam-done">Done</button></div>
+</div>
+
+<script src="spools-common.js"></script>
+<script>
+(() => {
+  "use strict";
+  const { $, api, key, keyHash, esc, placeName, fmtG, whenDone, swatch, parseCode, nameOf } = SP;
+  $("to-list").href = "spools.html" + keyHash;
+  const ORDER = ["shelf", "dryer", "ams1", "ams2", "ams3", "ams4", "ext", "empty"];
+  const SINGLE = new Set(["ams1", "ams2", "ams3", "ams4", "ext"]);
+  let data = null, cur = null, canWrite = false;
+
+  async function load(){
+    try { data = await api("GET", "spools"); canWrite = data.canWrite; }
+    catch (e) { $("sub").textContent = e.message; return; }
+    $("sub").textContent = (canWrite ? "Scan a spool, then tap where it is now" : "View only: this link can't move spools") + (data.demo ? " · demo" : "");
+    renderSlots();
+    if (cur) { cur = data.spools.find(s => s.id === cur.id) || null; renderSpool(); }
+  }
+  function result(text, ok){ const r = $("result"); r.textContent = text; r.className = "result " + (ok ? "ok" : "err"); r.hidden = false; }
+  function beep(ok){
+    try { navigator.vibrate && navigator.vibrate(ok ? 60 : [80, 60, 80]); } catch {}
+    try { const ac = beep.ac ||= new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = ok ? 880 : 220; g.gain.value = 0.08; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + (ok ? 0.12 : 0.35)); } catch {}
+  }
+
+  function renderSlots(){
+    const by = (p) => data.spools.filter(s => s.place === p);
+    const rows = ["ams1", "ams2", "ams3", "ams4", "ext"].map(p => {
+      const s = by(p)[0];
+      return `<li class="plain">${s ? swatch(s.hex) : '<span class="sw" data-none="1"></span>'}<span class="who"><b>${placeName(p)}</b><small>${s ? esc(nameOf(s)) + " · " + esc(s.id) + " · " + fmtG(s.gramsLeft) : "empty"}</small></span></li>`;
+    });
+    for (const s of by("dryer")) rows.push(`<li class="plain">${swatch(s.hex)}<span class="who"><b>Dryer: ${esc(nameOf(s))}</b><small>${esc(s.id)} · ${whenDone(s)}</small></span></li>`);
+    $("slots").innerHTML = rows.join("");
+  }
+  function renderSpool(){
+    $("spool").hidden = !cur; $("dry").hidden = true;
+    if (!cur) return;
+    $("s-sw").innerHTML = swatch(cur.hex);
+    $("s-name").textContent = nameOf(cur);
+    $("s-meta").textContent = `${cur.id} · ${fmtG(cur.gramsLeft)} of ${fmtG(cur.netG)} · now: ${placeName(cur.place)}${cur.place === "dryer" ? " (" + whenDone(cur) + ")" : ""} · received ${cur.received}`;
+    $("w-g").value = cur.gramsLeft;
+    $("places").replaceChildren(...ORDER.map(p => {
+      const b = document.createElement("button"); b.type = "button";
+      const other = SINGLE.has(p) && data.spools.find(s => s.place === p && s.id !== cur.id);
+      b.innerHTML = `${placeName(p)}${other ? `<small>has ${esc(other.colour || other.id)}</small>` : p === "dryer" && data.settings.drying[cur.material] ? `<small>${data.settings.drying[cur.material].tempC} °C ${data.settings.drying[cur.material].maxH} h</small>` : ""}`;
+      if (p === "shelf" || p === "dryer" || p === "empty") b.classList.add("wide2");
+      b.classList.toggle("here", cur.place === p);
+      b.disabled = !canWrite;
+      b.onclick = () => move(p);
+      return b;
+    }));
+    $("weigh").querySelectorAll("input, button").forEach(x => x.disabled = !canWrite);
+  }
+
+  async function move(place, extra){
+    if (place === "empty" && cur.gramsLeft > 50 && !confirm(`${cur.id} still shows ${fmtG(cur.gramsLeft)}. Mark it used up anyway?`)) return;
+    try {
+      const r = await api("POST", `spools/${cur.id}/move`, Object.assign({ place }, extra || {}));
+      beep(true);
+      const s = r.spool || cur;
+      result(r.same ? `${cur.id} is already in ${placeName(place)}.` :
+             `${cur.id} → ${placeName(place)}` + (place === "dryer" ? ` (${whenDone(s)})` : "") + (r.bumped ? `. ${r.bumped} went back to the shelf.` : "."), true);
+      await load();
+    } catch (e) {
+      if (e.status === 409 && e.body && e.body.occupiedBy) {
+        const o = e.body.occupiedBy;
+        if (confirm(`${placeName(place)} has ${o.id} (${nameOf(o)}) in it. Put that one back on the shelf?`)) return move(place, Object.assign({}, extra, { bump: true }));
+        return;
+      }
+      if (e.body && e.body.needDrying) return askDrying();
+      beep(false); result(e.message, false);
+    }
+  }
+  function askDrying(){
+    $("dry-q").textContent = `${cur.material} isn't in the drying table. How hot and how long?`;
+    $("dry-mat").textContent = cur.material;
+    $("dry-t").value = ""; $("dry-h").value = "";
+    $("dry").hidden = false; $("dry-t").focus();
+  }
+  $("dry-cancel").onclick = () => { $("dry").hidden = true; };
+  $("dry").onsubmit = async (e) => {
+    e.preventDefault();
+    const tempC = Number($("dry-t").value), hours = Number($("dry-h").value);
+    if ($("dry-save").checked) {
+      try { await api("PUT", "spools/settings", { drying: Object.assign({}, data.settings.drying, { [cur.material]: { tempC, minH: hours, maxH: hours } }) }); }
+      catch (err) { result("Couldn't save it to the table (" + err.message + "); drying anyway.", false); }
+    }
+    $("dry").hidden = true;
+    move("dryer", { tempC, hours });
+  };
+  $("weigh").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("PUT", "spools/" + cur.id, { gramsLeft: Number($("w-g").value) }); beep(true); result(`${cur.id}: ${fmtG(Number($("w-g").value))} left, saved.`, true); await load(); }
+    catch (err) { beep(false); result(err.message, false); }
+  };
+
+  // -> true when a spool opened (the camera then closes), false for anything else.
+  async function scanned(raw){
+    const p = parseCode(raw);
+    if (p.kind === "freezer") { beep(false); result("That's a freezer label, not a spool. Scan it on the freezer page.", false); return false; }
+    if (p.kind !== "spool") { beep(false); result("Not a spool label: " + p.raw.slice(0, 60), false); return false; }
+    if (!data) await load();
+    const s = data && data.spools.find(x => x.id === p.id);
+    if (!s) { beep(false); result(`${p.id} isn't on the spool list.`, false); return false; }
+    beep(true);
+    cur = s; $("result").hidden = true; renderSpool();
+    closeCam();
+    $("spool").scrollIntoView({ behavior: "smooth", block: "start" });
+    return true;
+  }
+  $("manual").onsubmit = (e) => {
+    e.preventDefault();
+    let v = $("manual-in").value.trim().toUpperCase();
+    if (/^(SP-?)?\d{1,6}$/.test(v)) v = "SP-" + v.replace(/^SP-?/, "").padStart(4, "0");
+    if (!/^SPOOL:/i.test(v) && /^SP-\d+$/.test(v)) v = "SPOOL: " + v;
+    $("manual-in").value = ""; scanned(v);
+  };
+
+  // Bluetooth scanner: types like a keyboard; a pause ends the scan.
+  let buf = "", timer = 0;
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest && e.target.closest("input, textarea, select")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Enter" || e.key === "Tab") buf += "\n";
+    else if (e.key.length === 1) buf += e.key;
+    else return;
+    e.preventDefault();
+    clearTimeout(timer);
+    timer = setTimeout(() => { const s = buf; buf = ""; scanned(s); }, 300);
+  }, true);
+
+  // Camera (same approach as the freezer scanner: BarcodeDetector on Android, jsqr.js elsewhere).
+  let cam = null;
+  async function qrReader(){
+    if ("BarcodeDetector" in window) {
+      try { if ((await BarcodeDetector.getSupportedFormats()).includes("qr_code")) { const d = new BarcodeDetector({ formats: ["qr_code"] }); return async (v) => (await d.detect(v)).map(r => r.rawValue); } } catch {}
+    }
+    if (!window.jsQR) await new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = "jsqr.js"; sc.onload = ok; sc.onerror = bad; document.head.append(sc); });
+    const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true });
+    return async (v) => {
+      const w = v.videoWidth, h = v.videoHeight; if (!w) return [];
+      const k = Math.min(1, 800 / Math.max(w, h)); c.width = Math.round(w * k); c.height = Math.round(h * k);
+      x.drawImage(v, 0, 0, c.width, c.height);
+      const r = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: "dontInvert" });
+      return r ? [r.data] : [];
+    };
+  }
+  async function openCam(){
+    if (cam) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return result("This browser can't use the camera (it needs the https link).", false);
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); }
+    catch (e) { return result(e.name === "NotAllowedError" ? "Allow the camera for this page, then try again." : (e.message || e.name), false); }
+    const me = cam = { stream, timer: 0 };
+    $("camview").hidden = false; document.body.style.overflow = "hidden";
+    const v = $("cam-video"); v.srcObject = stream; try { await v.play(); } catch {}
+    let read; try { read = await qrReader(); } catch { closeCam(); return result("Camera scanning didn't load.", false); }
+    const tick = async () => {
+      if (cam !== me) return;
+      let raws = []; try { if (v.readyState >= 2) raws = await read(v); } catch {}
+      if (cam !== me) return;
+      if (raws.length > 1) $("cam-tip").textContent = "One label at a time";
+      else if (raws.length === 1 && !(raws[0] === me.last && Date.now() - me.lastAt < 4000)) {
+        // A wrong label stays in view: say so once, keep the camera reading for the right one.
+        me.last = raws[0]; me.lastAt = Date.now();
+        $("cam-aim").classList.add("hit");
+        if (await scanned(raws[0])) return;
+        $("cam-tip").textContent = $("result").textContent;
+        setTimeout(() => $("cam-aim").classList.remove("hit"), 600);
+      }
+      me.timer = setTimeout(tick, 120);
+    };
+    tick();
+  }
+  function closeCam(){
+    if (!cam) return;
+    const me = cam; cam = null; clearTimeout(me.timer);
+    me.stream.getTracks().forEach(t => t.stop());
+    $("cam-video").srcObject = null; $("camview").hidden = true; document.body.style.overflow = "";
+    $("cam-aim").classList.remove("hit"); $("cam-tip").textContent = "Point at a spool label";
+  }
+  $("cam-btn").onclick = openCam; $("cam-done").onclick = closeCam;
+  document.addEventListener("visibilitychange", () => { if (document.hidden) closeCam(); });
+
+  if (!key) $("sub").textContent = "Open this page from your link (with #w=) once.";
+  else load().then(() => {           // "Move it" on the spool list lands here as #spool=SP-0001
+    const m = location.hash.match(/[#&]spool=(SP-\d{4,6})/);
+    if (m) scanned("SPOOL: " + m[1]);
+  });
+})();
+</script>
+</body>
+</html>
