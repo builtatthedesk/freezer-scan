@@ -40,6 +40,9 @@
   <section id="add-box" hidden>
     <h2>➕ Add spools</h2>
     <form id="add" class="card form">
+      <button type="button" id="a-photo">📷 Fill from photo of the label</button>
+      <input type="file" id="a-photo-file" accept="image/*" capture="environment" hidden>
+      <p class="hint" id="a-photo-msg">One spool at a time: photograph its maker's sticker or box. Check what it filled in before adding.</p>
       <div class="grid2">
         <div><label class="f" for="a-brand">Brand</label><input id="a-brand" list="brands" placeholder="e.g. Creality" maxlength="40"></div>
         <div><label class="f" for="a-mat">Material</label><input id="a-mat" list="mats" placeholder="PLA, PETG, …" maxlength="30" required></div>
@@ -223,6 +226,46 @@
     const prev = data && data.spools.find(s => s.colour.toLowerCase() === $("a-col").value.trim().toLowerCase() && s.hex);
     if (prev && !hexTouched) $("a-hex").value = prev.hex.toLowerCase();
   });
+  // Photo of the maker's label -> brand / material / colour / net grams, read by the photo
+  // helper (helper.py /spool-read, claude -p on monitors2). Fills only what it could read.
+  async function shrink(file, maxSide, quality){
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("That file isn't a photo this browser can read.")); i.src = url; });
+      const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", quality);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function readLabel(image){
+    const cfg = await api("GET", "config");
+    if (!cfg.suggestUrl) throw new Error("Reading photos isn't set up on this copy. Type it in.");
+    let r;
+    try {
+      r = await fetch(cfg.suggestUrl.replace(/\/$/, "") + "/spool-read", { method: "POST", headers: { "x-key": key, "content-type": "application/json" }, body: JSON.stringify({ image }) });
+    } catch { throw new Error("Can't reach the photo reader. Is Tailscale on?"); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Photo reader said HTTP " + r.status);
+    return j.spool || {};
+  }
+  $("a-photo").onclick = () => $("a-photo-file").click();
+  $("a-photo-file").onchange = async () => {
+    const file = $("a-photo-file").files[0]; $("a-photo-file").value = "";
+    if (!file) return;
+    const say = (t) => { $("a-photo-msg").textContent = t; };
+    $("a-photo").disabled = true; say("Reading the label… (up to a minute)");
+    try {
+      const sp = await readLabel(await shrink(file, 1600, 0.85));
+      const got = [], missed = [];
+      const put = (id, v, name) => { if (v != null && v !== "") { $(id).value = v; got.push(name); } else missed.push(name); };
+      put("a-brand", sp.brand, "brand"); put("a-mat", sp.material, "material"); put("a-col", sp.colour, "colour"); put("a-net", sp.netG, "weight");
+      if (sp.hex) { $("a-hex").value = sp.hex; hexTouched = true; }
+      else $("a-col").dispatchEvent(new Event("change"));
+      say(got.length ? `Filled in ${got.join(", ")}${missed.length ? "; couldn't read " + missed.join(", ") : ""}. Check it, then add.` : "Couldn't read anything off that photo. Try closer, or type it in.");
+    } catch (err) { say(err.message); }
+    finally { $("a-photo").disabled = false; }
+  };
   $("add").onsubmit = async (e) => {
     e.preventDefault();
     const b = { brand: $("a-brand").value, material: $("a-mat").value, colour: $("a-col").value, netG: Number($("a-net").value), received: $("a-recv").value, count: Number($("a-n").value) };
