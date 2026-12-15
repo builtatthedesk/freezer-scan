@@ -400,7 +400,7 @@
     const name = $("name").value.replace(/\s+/g, " ").trim();
     if (!name) return;
     if (kind === "bin" && name.length > 76) return msg("Keep a bin name under 76 letters.", true);
-    if ((kind === "food" || kind === "bin") && /^(LOC|CMD|BIN):/i.test(name)) return msg("A name can't start with LOC:, CMD: or BIN: (those mark freezer, command and bin labels).", true);
+    if ((kind === "food" || kind === "bin") && /^(LOC|CMD|BIN|SPOOL):/i.test(name)) return msg("A name can't start with LOC:, CMD:, BIN: or SPOOL: (those mark freezer, command, bin and spool labels).", true);
     const brand = kind === "food" ? $("brand").value.replace(/\s+/g, " ").trim() : "";
     if (brand && /^(LOC|CMD|BIN|ID|Printed):/i.test(brand)) return msg("A brand can't start with LOC:, CMD:, BIN:, ID: or Printed:.", true);
     if (/[^ -~]/.test(name + brand)) return msg("Use plain letters only: most scanners can't type accents or emoji, so the name would come out garbled.", true);
@@ -564,6 +564,27 @@
       renderMade();
       msg(`Label for ${b.name} ready to print.`);
     } catch (e) { msg("Couldn't load the bin (" + e.message + ").", true); }
+  })();
+
+  // Filament spools (spools.html) land here as #spools=SP-0001,SP-0002: one label each, the
+  // code holds only "SPOOL: SP-0001" (no "ID:", so no freezer page can take it for food).
+  const spoolHash = location.hash.match(/[#&]spools=([\w,-]+)/);
+  if (spoolHash && key) (async () => {
+    $("form").hidden = true; document.querySelector(".kinds").hidden = true;      // only spool labels here
+    $("sub").replaceChildren("Spool labels: pick what to print on, then print. ");
+    const back = document.createElement("a"); back.href = "spools.html" + (m ? "#w=" + m[1] : ""); back.textContent = "Back to the spools"; $("sub").append(back);
+    try {
+      const all = (await api("GET", "spools")).spools || [];
+      const ids = spoolHash[1].split(",").filter(id => /^SP-\d{4,6}$/.test(id));
+      const list = ids.map(id => all.find(s => s.id === id)).filter(Boolean);
+      if (!list.length) return msg("Those spools aren't on the list.", true);
+      const fresh = list.map(s => ({ payload: "SPOOL: " + s.id, title: s.id, small: [s.brand, s.colour, s.material].filter(Boolean).join(" "), file: s.id, id: s.id }));
+      for (const l of fresh) l.canvas = draw(l);
+      made = fresh; printed = 0;
+      renderMade();
+      msg(`${fresh.length} spool label${fresh.length === 1 ? "" : "s"} ready (${fresh.map(l => l.id).join(", ")}).`);
+      $("out").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) { msg("Couldn't load the spools (" + e.message + ").", true); }
   })();
 
   $("print").addEventListener("click", () => window.print());

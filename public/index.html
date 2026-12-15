@@ -343,6 +343,9 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
       return { kind: "cmd", name: c,
                mode: /^(TAKE )?OUT$/.test(c) ? "out" : /^(PUT )?IN$/.test(c) ? "in" : null };
     }
+    // A filament spool label (spools.html) belongs on the spool page, never on the freezer list.
+    const spool = s.match(/^SPOOL:\s*(\S+)/i);
+    if (spool) return { kind: "spool", name: spool[1] };
     if (loc) return { kind: "loc", name: loc[1].replace(/\s*\n\s*/g, " ").trim() };
     const bin = s.match(/^BIN:\s*([\s\S]*?)\s*\|?\s*(?:ID:\s*(\d{6}-\d{3,}))?\s*$/);
     if (bin) return { kind: "bin", name: bin[1].replace(/\s+/g, " ").trim(), id: bin[2] || null };
@@ -361,7 +364,7 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
     const out = []; let cur = [];
     const flush = () => { if (cur.length) out.push(cur.join("\n")); cur = []; };
     lines.forEach((l, i) => {
-      if (/^(LOC|CMD):/.test(l)) { flush(); out.push(l); return; }
+      if (/^(LOC|CMD|SPOOL):/.test(l)) { flush(); out.push(l); return; }
       if (/^ID:\d{6}-\d{3,}$/.test(l)) { flush(); out.push(l); return; }   // a backup code (no space after ID:) is a label of its own
       if (/^BIN:/.test(l)) flush();                // a bin label is BIN: name, then its ID
       cur.push(l);
@@ -401,7 +404,7 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
   // whose ID may follow)? Then wait longer before calling the scan finished.
   function looksIncomplete(b){
     const t = b.trim();
-    if (!t || /^(LOC|CMD):/.test(t)) return false;
+    if (!t || /^(LOC|CMD|SPOOL):/.test(t)) return false;
     if (/ID:\s*\d{6}-\d{3,}\s*$/.test(t)) return false;
     if (/Printed:\s*\d{4}-\d{2}-\d{2}\s*$/.test(t)) return true;
     return !/Printed:|ID:/.test(t);
@@ -694,6 +697,7 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
       show("loc", "Storage bin", p.name, "Opening the bin…");
       return void writing.then(() => { location.href = "bins.html" + (k ? "#w=" + k[1] + "&" : "#") + "bin=" + encodeURIComponent(p.id); });   // let a food scan still saving finish first
     }
+    if (p.kind === "spool") return show("err", "That's a filament spool", p.name, "Scan spools on the spool page");
     if (p.kind === "unknown") return show("err", "Not one of your labels", p.raw.slice(0, 80), "No ID or print date in this code");
     if (p.kind === "loc"){
       setMode("in");                             // a shelf label always means putting in
