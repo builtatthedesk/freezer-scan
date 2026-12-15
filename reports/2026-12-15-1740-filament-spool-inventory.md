@@ -1,0 +1,41 @@
+---
+date: 2026-12-15 17:45
+machine: DESKTOP-S0H1IF1
+project: freezer-scan
+status: in-progress
+next_step: Frank OKs push + go-live; then deploy to monitors2 per HANDOFF.md section 0
+---
+
+# Filament spool inventory (sibling of the freezer list)
+
+## Done
+- Spool inventory in freezer-scan on branch `spools` (1573c13 + reviewer fixes ee34096): own store `spools`/`spools-demo`, same keys.
+- Pages: `spools.html` (add N spools, counts per material+colour, oldest first, grams, filters, Reorder, settings), `spool-scan.html` (camera / BT scanner / typed ID -> Shelf, Dryer, AMS 1-4, External, Empty; dryer done time; weigh), `spool-history.html` (CSV).
+- Labels `SPOOL: SP-0001` via `label.html#spools=...`; freezer scanner refuses them, spool scanner refuses freezer labels.
+- API for the print queue: `GET /api/spools`, `POST /api/spools/use` (by slot A1-A4/Ext or spool ID; `ref` = subtract once).
+- Telegram ping once per colour landing on Reorder (<200 g, setting); needs bot token in the app `.env` at deploy.
+- Nightly backup writes `spools-nightly-<date>.json` too.
+- WebRelays page tile "Filament inventory": `C:\dev\webrelays` branch `filament-tile` (3262d93).
+- Print-queue switch-over note: `C:\dev\print-queue` branch `spool-inventory-handoff` (16fd69a), HANDOFF section 4.
+- Catalog: Dashboards line + filament aliases + next-step (file untracked on purpose).
+
+## Changed
+- `netlify/lib/spools.mjs` - new, spool API
+- `netlify/functions/api.mjs` - routes /api/spools to it
+- `public/spools.html`, `spool-scan.html`, `spool-history.html`, `spools-common.js`, `spools.css` - new
+- `public/label.html` - spool label mode, SPOOL: name/brand guard
+- `public/index.html` - refuses SPOOL: labels (parse, burst split, incomplete-wait)
+- `selfhost/server.mjs` - noindex for the new pages; `selfhost/nightly-backup.py` - spools file
+- `README.md`, `HANDOFF.md`
+
+## Validation
+- Local `server.mjs` (DEMO=1, throwaway data): curl API run (add 4-pack, slot conflict + bump, use by slot, duplicate ref, dryer table, unknown material asks, read key 403, demo isolated) -> all as expected.
+- Playwright e2e with demo key (add, labels, scan by ID and keyboard scanner, AMS bump, dryer, weigh, freezer label refused on spool page, spool label refused on freezer page, history, read-key view-only) -> pass; only console error = the expected 409.
+- Reviewer agent: 1 serious (prototype keys via `use`), 5 medium/minor -> fixed; re-tested (proto 400, retry-after-move duplicate, 15 parallel uses = 15 events, grams exact).
+- Telegram logic with stubbed fetch -> one message per entry onto Reorder.
+- nightly-backup.py against local server -> both files written.
+- NOT run: anything on monitors2 (not deployed), real phone camera, real Telegram send.
+
+## Open items
+- Frank: OK to push 3 branches / PRs, and OK to go live on monitors2.
+- Print queue switch-over is for a session on the 3D box (print-queue HANDOFF section 4).
