@@ -402,7 +402,7 @@
     if (kind === "bin" && name.length > 76) return msg("Keep a bin name under 76 letters.", true);
     if ((kind === "food" || kind === "bin") && /^(LOC|CMD|BIN|SPOOL):/i.test(name)) return msg("A name can't start with LOC:, CMD:, BIN: or SPOOL: (those mark freezer, command, bin and spool labels).", true);
     const brand = kind === "food" ? $("brand").value.replace(/\s+/g, " ").trim() : "";
-    if (brand && /^(LOC|CMD|BIN|ID|Printed):/i.test(brand)) return msg("A brand can't start with LOC:, CMD:, BIN:, ID: or Printed:.", true);
+    if (brand && /^(LOC|CMD|BIN|ID|Printed|SPOOL):/i.test(brand)) return msg("A brand can't start with LOC:, CMD:, BIN:, ID:, Printed: or SPOOL:.", true);
     if (/[^ -~]/.test(name + brand)) return msg("Use plain letters only: most scanners can't type accents or emoji, so the name would come out garbled.", true);
     let labels = [], fzWarn = "";
     if (kind === "loc") {

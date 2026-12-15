@@ -364,7 +364,7 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
     const out = []; let cur = [];
     const flush = () => { if (cur.length) out.push(cur.join("\n")); cur = []; };
     lines.forEach((l, i) => {
-      if (/^(LOC|CMD|SPOOL):/.test(l)) { flush(); out.push(l); return; }
+      if (/^(LOC|CMD):/.test(l) || /^SPOOL:/i.test(l)) { flush(); out.push(l); return; }
       if (/^ID:\d{6}-\d{3,}$/.test(l)) { flush(); out.push(l); return; }   // a backup code (no space after ID:) is a label of its own
       if (/^BIN:/.test(l)) flush();                // a bin label is BIN: name, then its ID
       cur.push(l);
@@ -404,7 +404,7 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
   // whose ID may follow)? Then wait longer before calling the scan finished.
   function looksIncomplete(b){
     const t = b.trim();
-    if (!t || /^(LOC|CMD|SPOOL):/.test(t)) return false;
+    if (!t || /^(LOC|CMD):/.test(t) || /^SPOOL:/i.test(t)) return false;
     if (/ID:\s*\d{6}-\d{3,}\s*$/.test(t)) return false;
     if (/Printed:\s*\d{4}-\d{2}-\d{2}\s*$/.test(t)) return true;
     return !/Printed:|ID:/.test(t);

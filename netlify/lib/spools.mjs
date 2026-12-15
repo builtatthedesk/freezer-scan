@@ -54,6 +54,7 @@ async function update(store, key, fn){
     if (stop) return stop;
     const res = await store.setJSON(key, data, cur ? { onlyIfMatch: cur.etag } : { onlyIfNew: true });
     if (res.modified) return null;
+    await new Promise(ok => setTimeout(ok, 10 + Math.random() * 40 * (i + 1)));   // someone else wrote: back off, then retry
   }
   return json(409, { error: "busy, try again" });
 }
@@ -93,7 +94,7 @@ export function reorderList(spools, settings){
   for (const s of Object.values(spools)) {
     const g = groupOf(s);
     const r = groups[g] || (groups[g] = { group: g, material: s.material, colour: s.colour, hex: s.hex, brand: s.brand, gramsLeft: 0, spools: 0, newest: "" });
-    if (s.place !== "empty") { r.gramsLeft += s.gramsLeft; r.spools++; }
+    if (s.place !== "empty") { r.gramsLeft += Number(s.gramsLeft) || 0; r.spools++; }
     if ((s.received || "") >= r.newest) { r.newest = s.received || ""; r.brand = s.brand; r.hex = s.hex || r.hex; }
   }
   const ignore = new Set(settings.ignore || []);
@@ -129,9 +130,13 @@ async function notifyReorder(store, demo){
 async function addHistory(store, events){
   const byMonth = {};
   for (const e of events) (byMonth[monthOf(e.at)] = byMonth[monthOf(e.at)] || []).push(e);
-  for (const [m, list] of Object.entries(byMonth))
-    await update(store, "history/" + m, (h) => { h.events = (h.events || []).concat(list); });
+  for (const [m, list] of Object.entries(byMonth)) {
+    const stop = await update(store, "history/" + m, (h) => { h.events = (h.events || []).concat(list); });
+    if (stop) console.error("spool history not written", m, stop.status, JSON.stringify(list).slice(0, 300));
+  }
 }
+// The Telegram check runs after the reply: a slow Telegram never holds up a scan or the print queue.
+const reorderCheck = (store, demo) => { notifyReorder(store, demo).catch(e => console.error("reorder check", e)); };
 async function readHistory(store){
   const { blobs } = await store.list({ prefix: "history/" });
   const months = blobs.map(b => b.key.slice(8)).filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
@@ -195,7 +200,7 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
       if (b.ignore !== undefined) s.ignore = (Array.isArray(b.ignore) ? b.ignore : []).filter(x => typeof x === "string").map(x => x.slice(0, 80)).slice(0, 200);
     });
     if (stop) return stop;
-    await notifyReorder(store, demo);
+    reorderCheck(store, demo);
     return json(200, { ok: true, settings: await readSettings(store) });
   }
 
@@ -219,7 +224,7 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     });
     if (stop) return stop;
     await addHistory(store, ids.map(id => ({ at: now, id, text: nameOf(f), action: "added", to: "shelf", grams: f.netG, device })));
-    await notifyReorder(store, demo);
+    reorderCheck(store, demo);
     return json(200, { ok: true, ids });
   }
 
@@ -229,20 +234,27 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     if (!g) return json(400, { error: "grams must be a number above 0" });
     const ref = tidy(b.ref, 120), job = tidy(b.job, 120);
     const slot = SLOT_ALIAS[String(b.slot || "").toLowerCase()];
-    if (!b.spool && !slot) return json(400, { error: "Say which spool ({ spool: 'SP-0001' }) or which slot ({ slot: 'A1'..'A4' | 'Ext' })." });
+    const spoolId = b.spool ? String(b.spool).trim().toUpperCase() : "";
+    if (spoolId && !SPOOL_ID_RE.test(spoolId)) return json(400, { error: "A spool ID looks like SP-0001." });
+    if (!spoolId && !slot) return json(400, { error: "Say which spool ({ spool: 'SP-0001' }) or which slot ({ slot: 'A1'..'A4' | 'Ext' })." });
     let out = null, dup = false, ev = null;
     const stop = await update(store, "state", (st) => {
       st.refs = st.refs || {};
-      const s = b.spool ? (st.spools || {})[String(b.spool)] : Object.values(st.spools || {}).find(x => x.place === slot);
-      if (!s) return json(404, { error: b.spool ? "No such spool." : `Nothing is in ${PLACE_NAMES[slot]} on the inventory. Scan the spool into it first.` });
-      if (ref && st.refs[ref]) { dup = true; out = s; return json(200, { ok: true, duplicate: true, spool: s }); }
-      const before = s.gramsLeft;
+      const spools = st.spools || {};
+      // A ref already used: answer as before, even if the spool has moved since (a retry must never fail or subtract twice).
+      if (ref && Object.hasOwn(st.refs, ref)) {
+        const was = st.refs[ref], s = typeof was === "object" && Object.hasOwn(spools, was.id) ? spools[was.id] : null;
+        dup = true; return json(200, { ok: true, duplicate: true, spool: s });
+      }
+      const s = spoolId ? (Object.hasOwn(spools, spoolId) ? spools[spoolId] : null) : Object.values(spools).find(x => x.place === slot);
+      if (!s) return json(404, { error: spoolId ? "No such spool." : `Nothing is in ${PLACE_NAMES[slot]} on the inventory. Scan the spool into it first.` });
+      const before = Number(s.gramsLeft) || 0;
       s.gramsLeft = Math.max(0, Math.round((before - g) * 10) / 10);
       s.modAt = now;
       if (ref) {
-        st.refs[ref] = now;
-        const keys = Object.keys(st.refs);
-        if (keys.length > REF_KEEP) for (const k of keys.sort((a, c) => st.refs[a] < st.refs[c] ? -1 : 1).slice(0, keys.length - REF_KEEP)) delete st.refs[k];
+        st.refs[ref] = { at: now, id: s.id };
+        const keys = Object.keys(st.refs), at = (k) => (st.refs[k] && st.refs[k].at) || st.refs[k] || "";
+        if (keys.length > REF_KEEP) for (const k of keys.sort((a, c) => at(a) < at(c) ? -1 : 1).slice(0, keys.length - REF_KEEP)) delete st.refs[k];
       }
       out = s;
       ev = { at: now, id: s.id, text: nameOf(s), action: "used", grams: g, from: String(before), to: String(s.gramsLeft), shelf: s.place, ref, job, device };
@@ -250,7 +262,7 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     if (dup) return stop;
     if (stop) return stop;
     await addHistory(store, [ev]);
-    await notifyReorder(store, demo);
+    reorderCheck(store, demo);
     return json(200, { ok: true, duplicate: false, spool: out });
   }
 
@@ -262,8 +274,10 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     if (typeof f === "string") return json(400, { error: f });
     const events = [];
     const stop = await update(store, "state", (st) => {
-      const s = (st.spools || {})[id];
+      events.length = 0;                                     // a retried write starts over
+      const s = Object.hasOwn(st.spools || {}, id) ? st.spools[id] : null;
       if (!s) return json(404, { error: "No such spool." });
+      if (!(f.colour ?? s.colour) && !(f.hex ?? s.hex)) return json(400, { error: "Keep a colour name or a colour." });
       for (const [k, v] of Object.entries(f)) if (s[k] !== v) {
         events.push({ at: now, id, text: nameOf({ ...s, ...f }), action: k === "gramsLeft" ? "weighed" : "edited", field: k, from: String(s[k] ?? ""), to: String(v), shelf: s.place, device });
         s[k] = v;
@@ -272,7 +286,7 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     });
     if (stop) return stop;
     if (events.length) await addHistory(store, events);
-    await notifyReorder(store, demo);
+    reorderCheck(store, demo);
     return json(200, { ok: true });
   }
 
@@ -281,7 +295,7 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     const stop = await update(store, "state", (st) => { old = (st.spools || {})[id]; if (!old) return json(404, { error: "No such spool." }); delete st.spools[id]; });
     if (stop) return stop;
     await addHistory(store, [{ at: now, id, text: nameOf(old), action: "removed", from: old.place, device }]);
-    await notifyReorder(store, demo);
+    reorderCheck(store, demo);
     return json(200, { ok: true });
   }
 
@@ -321,7 +335,7 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     if (stop && stop.status !== 200) return stop;
     if (stop) return stop;                                  // already there
     await addHistory(store, events);
-    await notifyReorder(store, demo);
+    reorderCheck(store, demo);
     const st = await readState(store, false);
     return json(200, { ok: true, spool: st.spools[id], bumped: events.length > 1 ? events[0].id : null });
   }

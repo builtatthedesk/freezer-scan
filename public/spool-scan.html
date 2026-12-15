@@ -170,17 +170,19 @@
     catch (err) { beep(false); result(err.message, false); }
   };
 
+  // -> true when a spool opened (the camera then closes), false for anything else.
   async function scanned(raw){
     const p = parseCode(raw);
-    if (p.kind === "freezer") { beep(false); return result("That's a freezer label, not a spool. Scan it on the freezer page.", false); }
-    if (p.kind !== "spool") { beep(false); return result("Not a spool label: " + p.raw.slice(0, 60), false); }
+    if (p.kind === "freezer") { beep(false); result("That's a freezer label, not a spool. Scan it on the freezer page.", false); return false; }
+    if (p.kind !== "spool") { beep(false); result("Not a spool label: " + p.raw.slice(0, 60), false); return false; }
     if (!data) await load();
     const s = data && data.spools.find(x => x.id === p.id);
-    if (!s) { beep(false); return result(`${p.id} isn't on the spool list.`, false); }
+    if (!s) { beep(false); result(`${p.id} isn't on the spool list.`, false); return false; }
     beep(true);
     cur = s; $("result").hidden = true; renderSpool();
     closeCam();
     $("spool").scrollIntoView({ behavior: "smooth", block: "start" });
+    return true;
   }
   $("manual").onsubmit = (e) => {
     e.preventDefault();
@@ -234,7 +236,14 @@
       let raws = []; try { if (v.readyState >= 2) raws = await read(v); } catch {}
       if (cam !== me) return;
       if (raws.length > 1) $("cam-tip").textContent = "One label at a time";
-      else if (raws.length === 1) { $("cam-aim").classList.add("hit"); return scanned(raws[0]); }
+      else if (raws.length === 1 && !(raws[0] === me.last && Date.now() - me.lastAt < 4000)) {
+        // A wrong label stays in view: say so once, keep the camera reading for the right one.
+        me.last = raws[0]; me.lastAt = Date.now();
+        $("cam-aim").classList.add("hit");
+        if (await scanned(raws[0])) return;
+        $("cam-tip").textContent = $("result").textContent;
+        setTimeout(() => $("cam-aim").classList.remove("hit"), 600);
+      }
       me.timer = setTimeout(tick, 120);
     };
     tick();

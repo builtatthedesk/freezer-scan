@@ -20,6 +20,7 @@ the list on their phone. Labels print on plain paper or a Brother label printer.
 | `public/history.html` | Every change to a label (in, out, moved freezer, renamed, date changed, deleted) with date and time, recorded by the server so nothing slips past. Search, filter by freezer, what happened and dates, CSV download; "Clear old history" is tucked away at the bottom (scanning link only). Kept in backups. |
 | `public/how.html` | The plain-English how-to page. |
 | `netlify/functions/api.mjs` | The only server code: stores the list in Netlify Blobs. |
+| `public/spools.html`, `spool-scan.html`, `spool-history.html` | Filament spool inventory, a sibling of the freezer list (see below). API in `netlify/lib/spools.mjs`. |
 
 ## Labels
 
@@ -84,6 +85,44 @@ Optional settings:
 
 Every scan's raw text, its outcome and the phone's browser name are kept in a
 separate Netlify Blobs store, `scanlog`, so a bad scan can be looked into later.
+
+## Filament spools (3D printer)
+
+A second inventory on the same server, kept apart from the food: its own store (`spools`,
+demo `spools-demo`), its own pages and its own labels. Same keys.
+
+- **`spools.html`**: add spools (brand, material, colour name + swatch, net grams, date
+  received, how many: a 4-pack is 4 spools), then the label maker opens with one label per
+  spool. Counts per material + colour ("Red PETG: 2 on the shelf, 1 in AMS 1"), every spool
+  oldest received first, grams left (tap a spool to weigh it in, edit or reprint), filters,
+  **Reorder** list and settings (reorder limit, drying table).
+- **`spool-scan.html`**: scan a spool (camera, Bluetooth scanner or type its number) and tap
+  where it is now: Shelf / Dryer / AMS 1-4 / External / Empty. One spool per AMS slot and on
+  External: putting one where another is offers to send the old one back to the shelf.
+  Dryer records start, temperature and hours from the drying table (default PLA 50 C 4-6 h,
+  PETG 65 C 8 h) and shows when it's done; a material not in the table is asked for.
+- **`spool-history.html`**: every add, move, weigh, print and edit with date and time; CSV.
+- **Labels** hold only `SPOOL: SP-0001` (`label.html#spools=SP-0001,...`). No `ID:` in them,
+  and the freezer scanner refuses them; the spool scanner refuses freezer labels.
+- **Reorder**: a material + colour shows when the spools not used up hold less than the
+  limit (200 g) between them. With `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` set, one
+  Telegram message each time a colour lands on the list. "Not buying again" takes a colour off.
+- **Nightly backup** (`selfhost/nightly-backup.py`) writes `spools-nightly-<date>.json` next to the freezer file.
+
+API (header `x-key`; read key can read, write key for the rest):
+
+| Call | What |
+|---|---|
+| `GET /api/spools` | `{ spools: [{ id, brand, material, colour, hex, netG, gramsLeft, place, received, dry? }], settings, reorder }`, oldest first. `place` = `shelf`, `dryer`, `ams1`-`ams4`, `ext`, `empty`. |
+| `POST /api/spools/use` | `{ slot: "A1".."A4"\|"Ext" or spool: "SP-0001", grams, ref?, job? }` takes grams off after a print. Same `ref` = subtracted once. |
+| `POST /api/spools/add` | `{ brand, material, colour, hex, netG, received, count }` -> `{ ids }` |
+| `PUT /api/spools/:id` | edit fields or `gramsLeft` |
+| `POST /api/spools/:id/move` | `{ place, hours?, tempC?, bump? }` |
+| `POST /api/spools/:id/remove` | a spool added by mistake |
+| `PUT /api/spools/settings` | `{ reorderBelowG, drying, ignore }` |
+| `GET /api/spools/history`, `GET /api/spools/backup` | history; everything (write key) |
+
+No DELETE on purpose: the label helper on monitors2 passes GET/PUT/POST only.
 
 ## Run it yourself
 
