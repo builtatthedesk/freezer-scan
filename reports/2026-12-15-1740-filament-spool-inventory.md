@@ -47,3 +47,10 @@ next_step: Frank adds spools and tries the phone camera; print-queue switch-over
 - Checks: freezer 187 items before and after; `/api/spools` OK on :8080 and helper :8795; read key 403; no key 401; slot `use` with empty store -> clear 404; Telegram env present in container; nightly backup wrote both files.
 - WebRelays: only `www/index.html` copied (live matched planka-tile first); tile shows on :8300.
 - Not checked: HTTPS tailnet names from this PC (its Tailscale was stuck "starting"); real phone camera; real Telegram message.
+
+## Addendum 18:55: Fill from photo (PR #18, 263cb2b)
+- Add form: photo of one spool's maker label -> brand/material/colour/hex/net g via helper `POST /spool-read` (claude -p on monitors2).
+- Reviewer: 3 low findings (inf netG 502, non-dict reply on /suggest, stuck swatch on retake) fixed before merge.
+- Deployed: helper.py + public copied to ~/freezer/freezer-scan, freezer-helper restarted, container rebuilt. Backups `~/freezer-backups/helper.py.bak.20261215-1855`, `public.bak.20261215-1855`.
+- Live check: synthetic Kingroon label read correctly on monitors2; no key 401; freezer 187 items.
+- Rollback: restore those two backups, `sudo systemctl restart freezer-helper`, revert #18.
