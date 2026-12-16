@@ -48,6 +48,7 @@
         <div><label class="f" for="a-mat">Material</label><input id="a-mat" list="mats" placeholder="PLA, PETG, …" maxlength="30" required></div>
         <div><label class="f" for="a-col">Colour name</label><input id="a-col" list="cols" placeholder="e.g. Red" maxlength="40"></div>
         <div><label class="f" for="a-hex">Colour</label><input id="a-hex" type="color" value="#cccccc"></div>
+        <div><label class="f"><input id="a-clear" type="checkbox"> Transparent / clear</label></div>
         <div><label class="f" for="a-net">Net weight (g)</label><input id="a-net" type="number" min="1" max="10000" value="1000"></div>
         <div><label class="f" for="a-recv">Received</label><input id="a-recv" type="date"></div>
         <div><label class="f" for="a-n">How many</label><input id="a-n" type="number" min="1" max="24" value="1"></div>
@@ -82,6 +83,7 @@
         <div><label class="f">Material</label><input name="material" list="mats" maxlength="30"></div>
         <div><label class="f">Colour name</label><input name="colour" maxlength="40"></div>
         <div><label class="f">Colour</label><input name="hex" type="color"></div>
+        <div><label class="f"><input name="clear" type="checkbox"> Transparent / clear</label></div>
         <div><label class="f">Net weight (g)</label><input name="netG" type="number" min="1" max="10000"></div>
         <div><label class="f">Received</label><input name="received" type="date"></div>
       </div>
@@ -112,7 +114,7 @@
     const mats = [...new Set(all.map(s => s.material))].sort();
     const fm = $("f-mat"), keep = fm.value;
     fm.replaceChildren(new Option("All materials", ""), ...mats.map(m => new Option(m, m))); fm.value = mats.includes(keep) ? keep : "";
-    const want = (s) => (!fm.value || s.material === fm.value) && (!$("f-col").value.trim() || (s.colour + " " + s.hex).toLowerCase().includes($("f-col").value.trim().toLowerCase()));
+    const want = (s) => (!fm.value || s.material === fm.value) && (!$("f-col").value.trim() || (s.colour + " " + s.hex + (s.clear ? " clear" : "")).toLowerCase().includes($("f-col").value.trim().toLowerCase()));
     // Datalists for the add form
     $("brands").replaceChildren(...[...new Set(all.map(s => s.brand).filter(Boolean))].sort().map(b => new Option(b)));
     $("cols").replaceChildren(...[...new Set(all.map(s => s.colour).filter(Boolean))].sort().map(b => new Option(b)));
@@ -120,25 +122,25 @@
     $("reorder-box").hidden = !data.reorder.length;
     $("reorder").replaceChildren(...data.reorder.map(r => {
       const li = document.createElement("li"); li.className = "plain";
-      li.innerHTML = `${swatch(r.hex)} <span class="who"><b>${esc(r.colour || r.hex)} ${esc(r.material)}</b><small>${r.spools ? fmtG(r.gramsLeft) + " left on " + r.spools + " spool" + (r.spools === 1 ? "" : "s") : "none left"}${r.brand ? " · last bought: " + esc(r.brand) : ""}</small></span>`;
+      li.innerHTML = `${swatch(r.hex, r.clear)} <span class="who"><b>${esc(SP.colourOf(r))} ${esc(r.material)}</b><small>${r.spools ? fmtG(r.gramsLeft) + " left on " + r.spools + " spool" + (r.spools === 1 ? "" : "s") : "none left"}${r.brand ? " · last bought: " + esc(r.brand) : ""}</small></span>`;
       if (cw) { const b = document.createElement("button"); b.className = "alt small"; b.textContent = "Not buying again"; b.title = "Take it off the Reorder list"; b.onclick = () => ignore(r.group); li.append(b); }
       return li;
     }));
     // Dryer
     const drying = live.filter(s => s.place === "dryer");
     $("dryer-box").hidden = !drying.length;
-    $("dryer").replaceChildren(...drying.map(s => { const li = document.createElement("li"); li.className = "plain"; li.innerHTML = `${swatch(s.hex)} <span class="who"><b>${esc(SP.nameOf(s))}</b><small>${esc(s.id)} · ${whenDone(s)}</small></span>`; return li; }));
+    $("dryer").replaceChildren(...drying.map(s => { const li = document.createElement("li"); li.className = "plain"; li.innerHTML = `${swatch(s.hex, s.clear)} <span class="who"><b>${esc(SP.nameOf(s))}</b><small>${esc(s.id)} · ${whenDone(s)}</small></span>`; return li; }));
     // Groups: "red PETG: 3 on the shelf, 1 in AMS 1"
     const groups = {};
     for (const s of live.filter(want)) {
-      const g = groups[(s.material + "|" + (s.colour || s.hex)).toLowerCase()] ||= { s, n: 0, g: 0, at: {} };
+      const g = groups[(s.material + "|" + (s.colour || s.hex) + (s.clear ? "|clear" : "")).toLowerCase()] ||= { s, n: 0, g: 0, at: {} };
       g.n++; g.g += s.gramsLeft; g.at[s.place] = (g.at[s.place] || 0) + 1;
     }
     const order = ["shelf", "dryer", "ams1", "ams2", "ams3", "ams4", "ext"];
     $("groups").replaceChildren(...Object.values(groups).sort((a, b) => a.s.material.localeCompare(b.s.material) || (a.s.colour || "").localeCompare(b.s.colour || "")).map(g => {
       const li = document.createElement("li"); li.className = "plain";
       const where = order.filter(p => g.at[p]).map(p => p === "shelf" ? `${g.at[p]} on the shelf` : p === "dryer" ? `${g.at[p]} drying` : `${g.at[p]} in ${placeName(p)}`).join(", ");
-      li.innerHTML = `${swatch(g.s.hex)} <span class="who"><b>${esc(g.s.colour || g.s.hex)} ${esc(g.s.material)}</b><small>${where}</small></span><span class="g">${fmtG(g.g)}</span>`;
+      li.innerHTML = `${swatch(g.s.hex, g.s.clear)} <span class="who"><b>${esc(SP.colourOf(g.s))} ${esc(g.s.material)}</b><small>${where}</small></span><span class="g">${fmtG(g.g)}</span>`;
       return li;
     }));
     if (!Object.keys(groups).length) $("groups").innerHTML = `<li class="empty">${live.length ? "Nothing matches." : "No spools yet." + (cw ? " Add some below." : "")}</li>`;
@@ -154,7 +156,7 @@
   }
   function row(s){
     const li = $("t-row").content.firstElementChild.cloneNode(true);
-    li.querySelector(".sw").outerHTML = swatch(s.hex);
+    li.querySelector(".sw").outerHTML = swatch(s.hex, s.clear);
     li.querySelector(".nm").textContent = SP.nameOf(s);
     li.querySelector(".meta").textContent = `${s.id} · ${placeName(s.place)}${s.place === "dryer" ? " (" + whenDone(s) + ")" : ""} · received ${s.received}`;
     const pct = s.netG ? Math.round(s.gramsLeft / s.netG * 100) : 0;
@@ -165,12 +167,14 @@
       f.hidden = false;
       for (const k of ["gramsLeft", "brand", "material", "colour", "netG", "received"]) f.elements[k].value = s[k] ?? "";
       f.elements.hex.value = s.hex || "#cccccc";
+      f.elements.clear.checked = !!s.clear;
       f.querySelector(".lbl").href = "label.html" + keyHash + (keyHash ? "&" : "#") + "spools=" + s.id;
       f.querySelector(".scan").href = "spool-scan.html" + keyHash + (keyHash ? "&" : "#") + "spool=" + s.id;
       if (!data.canWrite) f.querySelectorAll("input, button").forEach(x => x.disabled = true);
       f.onsubmit = async (e) => {
         e.preventDefault();
         const b = {}; for (const k of ["brand", "material", "colour", "hex", "received"]) b[k] = f.elements[k].value;
+        if (f.elements.clear.checked !== !!s.clear) b.clear = f.elements.clear.checked;
         b.gramsLeft = Number(f.elements.gramsLeft.value); b.netG = Number(f.elements.netG.value);
         if (f.elements.hex.value === "#cccccc" && !s.hex) delete b.hex;
         try { await api("PUT", "spools/" + s.id, b); msg("Saved " + s.id + "."); open = null; await load(); }
@@ -201,7 +205,7 @@
     $("s-limit").value = s.reorderBelowG;
     $("s-dry").replaceChildren(...Object.entries(s.drying).map(([m, r]) => dryRow(m, r)));
     const ig = s.ignore || [];
-    $("s-ignored").innerHTML = ig.length ? "Not on Reorder even when low: " + ig.map(g => `<span class="chip">${esc(g.replace("|", " · "))} <a href="#" data-g="${esc(g)}">put back</a></span>`).join(" ") : "";
+    $("s-ignored").innerHTML = ig.length ? "Not on Reorder even when low: " + ig.map(g => `<span class="chip">${esc(g.replace("|clear", " (clear)").replace("|", " · "))} <a href="#" data-g="${esc(g)}">put back</a></span>`).join(" ") : "";
     $("s-ignored").querySelectorAll("a[data-g]").forEach(a => a.onclick = async (e) => {
       e.preventDefault();
       try { await api("PUT", "spools/settings", { ignore: ig.filter(x => x !== a.dataset.g) }); await load(); fillSettings(); } catch (err) { msg(err.message, true); }
@@ -260,6 +264,7 @@
       const got = [], missed = [];
       const put = (id, v, name) => { if (v != null && v !== "") { $(id).value = v; got.push(name); } else missed.push(name); };
       put("a-brand", sp.brand, "brand"); put("a-mat", sp.material, "material"); put("a-col", sp.colour, "colour"); put("a-net", sp.netG, "weight");
+      if (typeof sp.clear === "boolean") { $("a-clear").checked = sp.clear; if (sp.clear) got.push("clear"); }
       if (sp.hex) { $("a-hex").value = sp.hex; hexTouched = true; }
       else { hexTouched = false; $("a-hex").value = "#cccccc"; $("a-col").dispatchEvent(new Event("change")); }
       say(got.length ? `Filled in ${got.join(", ")}${missed.length ? "; couldn't read " + missed.join(", ") : ""}. Check it, then add.` : "Couldn't read anything off that photo. Try closer, or type it in.");
@@ -268,7 +273,7 @@
   };
   $("add").onsubmit = async (e) => {
     e.preventDefault();
-    const b = { brand: $("a-brand").value, material: $("a-mat").value, colour: $("a-col").value, netG: Number($("a-net").value), received: $("a-recv").value, count: Number($("a-n").value) };
+    const b = { brand: $("a-brand").value, material: $("a-mat").value, colour: $("a-col").value, netG: Number($("a-net").value), received: $("a-recv").value, count: Number($("a-n").value), clear: $("a-clear").checked };
     if (hexTouched || $("a-hex").value !== "#cccccc") b.hex = $("a-hex").value;
     $("a-go").disabled = true;
     try {

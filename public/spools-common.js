@@ -20,7 +20,8 @@ window.SP = (() => {
   const NAMES = { shelf: "Shelf", dryer: "Dryer", ams1: "AMS 1", ams2: "AMS 2", ams3: "AMS 3", ams4: "AMS 4", ext: "External spool", empty: "Empty" };
   const placeName = (p) => NAMES[p] || p;
   const fmtG = (g) => (Math.round(g) || 0).toLocaleString() + " g";
-  const nameOf = (s) => [s.brand, s.colour || s.hex, s.material].filter(Boolean).join(" ");
+  const colourOf = (s) => (s.colour || s.hex || "") + (s.clear ? " (clear)" : "");
+  const nameOf = (s) => [s.brand, colourOf(s), s.material].filter(Boolean).join(" ");
   const clock = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const day = (d) => { const t = new Date(); const tm = new Date(t); tm.setDate(t.getDate() + 1);
     return d.toDateString() === t.toDateString() ? "" : d.toDateString() === tm.toDateString() ? "tomorrow " : d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + " "; };
@@ -31,7 +32,7 @@ window.SP = (() => {
     if (Date.now() >= +end) return `${head} · done since ${day(end)}${clock(end)}`;
     return `${head} · done ${s.dry.minH && s.dry.minH < s.dry.hours && Date.now() < +early ? day(early) + clock(early) + "–" : ""}${day(end)}${clock(end)}`;
   }
-  const swatch = (hex) => `<span class="sw" style="background:${/^#[0-9A-F]{6}$/i.test(hex || "") ? hex : "transparent"}"${hex ? "" : ' data-none="1"'}></span>`;
+  const swatch = (hex, clear) => `<span class="sw" style="background:${/^#[0-9A-F]{6}$/i.test(hex || "") ? hex : "transparent"}"${hex ? "" : ' data-none="1"'}${clear ? ' data-clear="1" title="clear"' : ""}></span>`;
   function msg(t, err){ const m = $("msg"); if (!m) return; m.textContent = t; m.classList.toggle("err", !!err); }
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   // What a scanned code is: a spool, a freezer-page label (refused here), or something else.
@@ -42,5 +43,5 @@ window.SP = (() => {
     if (/(^|\n)\s*(LOC|CMD|BIN):|ID:\s*\d{6}-\d{3,}|ID:\d{6}-|Printed:\s*\d{4}-/i.test(s)) return { kind: "freezer", raw: s };
     return { kind: "unknown", raw: s };
   }
-  return { $, LS, key, keyHash, canWriteKey: !!w || (!r && !!key), api, esc, placeName, fmtG, nameOf, whenDone, swatch, msg, today, parseCode, NAMES };
+  return { $, LS, key, keyHash, canWriteKey: !!w || (!r && !!key), api, esc, placeName, fmtG, colourOf, nameOf, whenDone, swatch, msg, today, parseCode, NAMES };
 })();

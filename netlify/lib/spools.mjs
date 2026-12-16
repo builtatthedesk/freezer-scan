@@ -4,8 +4,8 @@
 // take one for food). api.mjs hands every /api/spools/... request here; same keys.
 //
 //   GET  /api/spools                   read key -> { spools, settings, reorder, places, canWrite }
-//   POST /api/spools/add               write key, { brand, material, colour, hex, netG, received, count } -> { ids }
-//   PUT  /api/spools/:id               write key, edit { brand, material, colour, hex, netG, received, gramsLeft }
+//   POST /api/spools/add               write key, { brand, material, colour, hex, clear, netG, received, count } -> { ids }
+//   PUT  /api/spools/:id               write key, edit { brand, material, colour, hex, clear, netG, received, gramsLeft }  (clear = transparent/translucent)
 //   POST /api/spools/:id/move          write key, { place, hours?, tempC?, bump? } (bump: move a spool already in that AMS slot / External to the shelf)
 //   POST /api/spools/:id/remove        write key, takes a spool off by mistake-entry (kept in history)
 //   POST /api/spools/use               write key, { spool | slot: "A1".."A4"|"Ext", grams, ref?, job? } -> { spool }
@@ -38,8 +38,10 @@ const tidy = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().s
 const hexOf = (v) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(v || "").trim()); return m ? "#" + m[1].toUpperCase() : ""; };
 const dayOf = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
 const grams = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.max(0, Math.min(10000, n)) * 10) / 10 : null; };
-const nameOf = (s) => [s.brand, s.colour || s.hex, s.material].filter(Boolean).join(" ");
-export const groupOf = (s) => (s.material + "|" + (s.colour || s.hex)).toLowerCase();
+const colourOf = (s) => (s.colour || s.hex || "") + (s.clear ? " (clear)" : "");
+const nameOf = (s) => [s.brand, colourOf(s), s.material].filter(Boolean).join(" ");
+// Clear and solid of the same colour are separate groups; solid keys are unchanged.
+export const groupOf = (s) => (s.material + "|" + (s.colour || s.hex) + (s.clear ? "|clear" : "")).toLowerCase();
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: process.env.TZ_NAME || "UTC" });
 const monthOf = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: process.env.TZ_NAME || "UTC" }).slice(0, 7);
 const deviceOf = (req) => ((req.headers.get("user-agent") || "").match(/\(([^)]+)\)/) || [, ""])[1].slice(0, 80);
@@ -93,7 +95,7 @@ export function reorderList(spools, settings){
   const groups = {};
   for (const s of Object.values(spools)) {
     const g = groupOf(s);
-    const r = groups[g] || (groups[g] = { group: g, material: s.material, colour: s.colour, hex: s.hex, brand: s.brand, gramsLeft: 0, spools: 0, newest: "" });
+    const r = groups[g] || (groups[g] = { group: g, material: s.material, colour: s.colour, hex: s.hex, clear: !!s.clear, brand: s.brand, gramsLeft: 0, spools: 0, newest: "" });
     if (s.place !== "empty") { r.gramsLeft += Number(s.gramsLeft) || 0; r.spools++; }
     if ((s.received || "") >= r.newest) { r.newest = s.received || ""; r.brand = s.brand; r.hex = s.hex || r.hex; }
   }
@@ -116,7 +118,7 @@ async function notifyReorder(store, demo){
     if (!fresh.length && st.notified.length === was.size) return json(200, {});   // nothing changed: skip the write
   });
   for (const r of fresh) {
-    const text = `🧵 Reorder filament: ${r.colour || r.hex} ${r.material}` + (r.brand ? ` (${r.brand})` : "") +
+    const text = `🧵 Reorder filament: ${colourOf(r)} ${r.material}` + (r.brand ? ` (${r.brand})` : "") +
                  ` — ${r.gramsLeft} g left` + (r.spools ? ` on ${r.spools} spool${r.spools === 1 ? "" : "s"}` : ", none left") + ".";
     try {
       await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -152,6 +154,7 @@ function cleanFields(b, partial){
   if (!partial || b.material !== undefined) { if (!material) return "Pick a material (PLA, PETG, ...)."; out.material = material; }
   if (!partial || b.colour !== undefined) out.colour = colour;
   if (!partial || b.hex !== undefined) out.hex = hexOf(b.hex);
+  if (!partial || b.clear !== undefined) out.clear = b.clear === true;
   if (!partial || b.netG !== undefined) { const g = grams(b.netG ?? 1000); if (!g) return "Net weight must be more than 0 g."; out.netG = g; }
   if (!partial || b.received !== undefined) out.received = dayOf(b.received) || today();
   if (partial && b.gramsLeft !== undefined) { const g = grams(b.gramsLeft); if (g === null) return "Grams left must be a number."; out.gramsLeft = g; }
