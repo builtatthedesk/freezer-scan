@@ -46,6 +46,7 @@ window.SP = (() => {
       const out = { kind: "spool", id: m[1].toUpperCase() };
       if (m[2] != null) {
         const f = m[2].split("|").map(x => x.trim());
+        if (f.length !== 7 || !/^\d{4}-\d{2}-\d{2}$/.test(f[6])) return { kind: "partial", id: out.id };   // scan cut short
         out.info = { material: f[0] || "", brand: f[1] || "", colour: f[2] || "", hex: /^#[0-9A-F]{6}$/i.test(f[3] || "") ? f[3] : "",
                      netG: Number(f[4]) || 1000, clear: /^clear$/i.test(f[5] || ""), received: /^\d{4}-\d{2}-\d{2}$/.test(f[6] || "") ? f[6] : "" };
       }

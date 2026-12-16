@@ -174,6 +174,7 @@
   async function scanned(raw){
     const p = parseCode(raw);
     if (p.kind === "freezer") { beep(false); result("That's a freezer label, not a spool. Scan it on the freezer page.", false); return false; }
+    if (p.kind === "partial") { beep(false); result(`Only part of ${p.id}'s label came through. Scan it again.`, false); return false; }
     if (p.kind !== "spool") { beep(false); result("Not a spool label: " + p.raw.slice(0, 60), false); return false; }
     if (!data) await load();
     let s = data && data.spools.find(x => x.id === p.id), added = false;
@@ -210,7 +211,9 @@
     else return;
     e.preventDefault();
     clearTimeout(timer);
-    timer = setTimeout(() => { const s = buf; buf = ""; scanned(s); }, 300);
+    // A spool code with details is long: wait longer while it isn't finished (7 fields + a date).
+    const unfinished = /^\s*SPOOL:[^\n]*\|/i.test(buf) && !/\|\s*\d{4}-\d{2}-\d{2}\s*\n?$/.test(buf);
+    timer = setTimeout(() => { const s = buf; buf = ""; scanned(s); }, unfinished ? 1500 : 300);
   }, true);
 
   // Camera (same approach as the freezer scanner: BarcodeDetector on Android, jsqr.js elsewhere).

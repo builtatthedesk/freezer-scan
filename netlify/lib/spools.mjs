@@ -240,6 +240,10 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     const b = (await readJson(req)) || {};
     const f = cleanFields(b, false);
     if (typeof f === "string") return json(400, { error: f });
+    // The label code is plain ASCII (scanners type nothing else): the details must survive that.
+    const ascii = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^ -~]/g, "").trim();
+    if (!ascii(f.material)) return json(400, { error: "Write the material in English letters (PLA, PETG, ...)." });
+    if (!ascii(f.colour) && !f.hex) return json(400, { error: "Write the colour name in English letters, or pick a colour." });
     const n = Math.max(1, Math.min(24, Math.floor(Number(b.count) || 1)));
     let ids = [];
     const stop = await update(store, "state", (st) => {
@@ -343,7 +347,10 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
 
   if (req.method === "POST" && path[1] === "remove" && !path[2]) {
     let old = null;
-    const stop = await update(store, "state", (st) => { old = (st.spools || {})[id]; if (!old) return json(404, { error: "No such spool." }); delete st.spools[id]; });
+    const stop = await update(store, "state", (st) => {
+      old = (st.spools || {})[id]; if (!old) return json(404, { error: "No such spool." });
+      delete st.spools[id];   // scanning its label later adds it again: a label in hand is real
+    });
     if (stop) return stop;
     await addHistory(store, [{ at: now, id, text: nameOf(old), action: "removed", from: old.place, device }]);
     reorderCheck(store, demo);
