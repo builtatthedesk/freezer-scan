@@ -114,7 +114,7 @@
     const mats = [...new Set(all.map(s => s.material))].sort();
     const fm = $("f-mat"), keep = fm.value;
     fm.replaceChildren(new Option("All materials", ""), ...mats.map(m => new Option(m, m))); fm.value = mats.includes(keep) ? keep : "";
-    const want = (s) => (!fm.value || s.material === fm.value) && (!$("f-col").value.trim() || (s.colour + " " + s.hex).toLowerCase().includes($("f-col").value.trim().toLowerCase()));
+    const want = (s) => (!fm.value || s.material === fm.value) && (!$("f-col").value.trim() || (s.colour + " " + s.hex + (s.clear ? " clear" : "")).toLowerCase().includes($("f-col").value.trim().toLowerCase()));
     // Datalists for the add form
     $("brands").replaceChildren(...[...new Set(all.map(s => s.brand).filter(Boolean))].sort().map(b => new Option(b)));
     $("cols").replaceChildren(...[...new Set(all.map(s => s.colour).filter(Boolean))].sort().map(b => new Option(b)));
@@ -174,7 +174,7 @@
       f.onsubmit = async (e) => {
         e.preventDefault();
         const b = {}; for (const k of ["brand", "material", "colour", "hex", "received"]) b[k] = f.elements[k].value;
-        b.clear = f.elements.clear.checked;
+        if (f.elements.clear.checked !== !!s.clear) b.clear = f.elements.clear.checked;
         b.gramsLeft = Number(f.elements.gramsLeft.value); b.netG = Number(f.elements.netG.value);
         if (f.elements.hex.value === "#cccccc" && !s.hex) delete b.hex;
         try { await api("PUT", "spools/" + s.id, b); msg("Saved " + s.id + "."); open = null; await load(); }
@@ -205,7 +205,7 @@
     $("s-limit").value = s.reorderBelowG;
     $("s-dry").replaceChildren(...Object.entries(s.drying).map(([m, r]) => dryRow(m, r)));
     const ig = s.ignore || [];
-    $("s-ignored").innerHTML = ig.length ? "Not on Reorder even when low: " + ig.map(g => `<span class="chip">${esc(g.replace("|", " · "))} <a href="#" data-g="${esc(g)}">put back</a></span>`).join(" ") : "";
+    $("s-ignored").innerHTML = ig.length ? "Not on Reorder even when low: " + ig.map(g => `<span class="chip">${esc(g.replace("|clear", " (clear)").replace("|", " · "))} <a href="#" data-g="${esc(g)}">put back</a></span>`).join(" ") : "";
     $("s-ignored").querySelectorAll("a[data-g]").forEach(a => a.onclick = async (e) => {
       e.preventDefault();
       try { await api("PUT", "spools/settings", { ignore: ig.filter(x => x !== a.dataset.g) }); await load(); fillSettings(); } catch (err) { msg(err.message, true); }
