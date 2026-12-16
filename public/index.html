@@ -104,6 +104,9 @@ button:disabled{opacity:.5;cursor:default}
 .fzlist .fz b{flex:1 1 140px}
 .fzlist .fz .n{font-family:var(--mono);font-size:.8rem;color:var(--mut)}
 .group .item.empty-fz{color:var(--mut);font-style:italic}
+.item .gone{grid-column:2;grid-row:2;font-size:.8rem;padding:3px 10px;align-self:center}
+.item.has-gone .m{grid-column:1}
+button.ghost[aria-pressed="true"]{background:var(--frost-soft);border-color:var(--ink)}
 .group{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .group h3{margin:0;font:700 1.15rem var(--display);padding:10px 14px;background:var(--frost-soft);display:flex;justify-content:space-between;gap:8px}
 .group h3 .n{font-family:var(--mono);font-size:.85rem;font-weight:500;color:var(--mut)}
@@ -237,7 +240,8 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
     <div class="top"><h2>What's where</h2><span class="state" id="totals"></span>
       <button id="take-open" class="ghost" type="button" hidden>Take out without scanning</button>
       <button id="move-open" class="ghost" type="button" hidden>Move food without scanning</button>
-      <button id="fz-open" class="ghost" type="button" hidden>Freezers</button></div>
+      <button id="fz-open" class="ghost" type="button" hidden>Freezers</button>
+      <button id="age-sort" class="ghost" type="button" aria-pressed="false" hidden>Oldest first</button></div>
     <div id="taker" class="mover taker" hidden>
       <b>Take out without scanning</b>
       <span class="note">For a pack whose label is gone or won't scan. Tap the food, then the pack you're holding (newest first).</span>
@@ -290,6 +294,7 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
 
   // ---------------------------------------------------------------- state
   let db = null, writable = true;
+  let byAge = LS.get("fs.byAge") === "1";   // "Oldest first" view, remembered per phone
   let items = new Map();            // doc id -> body
   let shelf = LS.get("fs.shelf") || "";
   let mode = "in";                   // Out never survives a reload or a quiet spell
@@ -963,6 +968,7 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
     takeOpen = null; $("take-q").value = ""; $("taker").hidden = false; $("take-open").hidden = true;
     renderTaker(); $("take-q").focus();
   });
+  $("age-sort").addEventListener("click", () => { byAge = !byAge; LS.set("fs.byAge", byAge ? "1" : "0"); render(); });
   $("take-done").addEventListener("click", () => { $("taker").hidden = true; render(); });
   $("take-q").addEventListener("input", () => { takeOpen = null; renderTaker(); });
 
@@ -1030,7 +1036,19 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
     const inUse = new Set([...groups.keys()].map(k => k.toLowerCase()));
     for (const f of freezers) if (!inUse.has(f.toLowerCase())) groups.set(f, []);   // a saved freezer with nothing in it
     const frag = document.createDocumentFragment();
-    for (const name of [...groups.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))){
+    // "Oldest first" (per phone): one list across every freezer, oldest on top, each row with Gone
+    // so old or missing packs can be cleared out in one pass. Gone = taken out (Undo works).
+    const flat = byAge && live.length;
+    $("age-sort").hidden = !live.length; $("age-sort").setAttribute("aria-pressed", String(!!byAge));
+    $("age-sort").textContent = byAge ? "By freezer" : "Oldest first";
+    if (flat){
+      const g = document.createElement("div"); g.className = "group";
+      const h = document.createElement("h3"); h.append("Oldest first");
+      const n = document.createElement("span"); n.className = "n"; n.textContent = live.length + " in"; h.append(n); g.append(h);
+      for (const [id, it] of live.sort((a, b) => (ageOf(b[1]) ?? -1) - (ageOf(a[1]) ?? -1))) g.append(itemRow(id, it, false, canEdit));
+      frag.append(g);
+    }
+    if (!flat) for (const name of [...groups.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))){
       const g = document.createElement("div"); g.className = "group";
       const list = groups.get(name).sort((a, b) => (ageOf(b[1]) ?? -1) - (ageOf(a[1]) ?? -1));
       const h = document.createElement("h3");
@@ -1049,7 +1067,7 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
     }
     inv.replaceChildren(frag);
   }
-  function itemRow(id, it, used){
+  function itemRow(id, it, used, gone){
     const r = document.createElement("div"); r.className = "item";
     const t = document.createElement("span"); t.className = "t"; t.textContent = it.text;
     const [cls, txt] = ageLabel(ageOf(it));
@@ -1057,9 +1075,16 @@ code{font-family:var(--mono);font-size:.9em;background:var(--frost-soft);padding
     a.title = "Time since printed";
     const m = document.createElement("span"); m.className = "m";
     m.textContent = [it.labelId || "no ID", it.printed ? "printed " + it.printed : null,
-                     used && it.outAt ? "out " + it.outAt.slice(0, 10) + (it.shelf ? " from " + it.shelf : "") : null]
+                     used && it.outAt ? "out " + it.outAt.slice(0, 10) + (it.shelf ? " from " + it.shelf : "") : null,
+                     gone ? it.shelf || "no freezer set" : null]
                     .filter(Boolean).join(" · ");
     r.append(t, a, m);
+    if (gone){
+      const b = document.createElement("button"); b.type = "button"; b.className = "ghost gone"; b.textContent = "Gone";
+      b.title = "Thrown out or not there: mark it taken out (Undo puts it back)";
+      b.addEventListener("click", () => takeOut(id));
+      r.classList.add("has-gone"); r.append(b);
+    }
     return r;
   }
 
