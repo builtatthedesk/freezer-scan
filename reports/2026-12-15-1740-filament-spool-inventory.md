@@ -54,3 +54,9 @@ next_step: Frank adds spools and tries the phone camera; print-queue switch-over
 - Deployed: helper.py + public copied to ~/freezer/freezer-scan, freezer-helper restarted, container rebuilt. Backups `~/freezer-backups/helper.py.bak.20261215-1855`, `public.bak.20261215-1855`.
 - Live check: synthetic Kingroon label read correctly on monitors2; no key 401; freezer 187 items.
 - Rollback: restore those two backups, `sudo systemctl restart freezer-helper`, revert #18.
+
+## Addendum 19:45: clear tick box (#19), scan-to-add (#20), Office printer via desktop USB
+- #19 transparent/clear flag (own reorder group, 💧 swatch, "clear" on label, photo reader ticks it). Deployed 19:08.
+- Spool inventory cleared on Frank's request (2 spools + history; backup `~/freezer-backups/spools-before-clear-20261215.json`; settings + `next`=3 kept).
+- #20: making labels only reserves numbers; label QR = `SPOOL: id | material | brand | colour | hex | netG | clear | date`; first scan adds (scan-in), always re-adds even after remove (Frank: a label in hand is real). Cut-off scans refused; 1.5 s pause for long codes. Deployed 19:44 (backup public.bak.20261215-1944). ID-only labels SP-0001/0002 can't scan in: reprint.
+- Office QL-1110NWB: Wi-Fi wedges (on AP-252 at -66 dBm; pin to AP-251 failed to rejoin, pin removed). Now printed via this desktop: monitors2 `~/freezer/label-print/config.json` Office transport -> `net://100.125.209.39:9100` (backup config.json.bak-20261215-office-wifi), `ql9100bridge.py` over USB. ⚠️ Startup task `QL9100Bridge` NOT installed yet: Frank runs `C:\dev\label-print\install-bridge.ps1` as admin; until then the relay is a session-started process.
