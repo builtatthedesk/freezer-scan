@@ -103,15 +103,15 @@
     const by = (p) => data.spools.filter(s => s.place === p);
     const rows = ["ams1", "ams2", "ams3", "ams4", "ext"].map(p => {
       const s = by(p)[0];
-      return `<li class="plain">${s ? swatch(s.hex) : '<span class="sw" data-none="1"></span>'}<span class="who"><b>${placeName(p)}</b><small>${s ? esc(nameOf(s)) + " · " + esc(s.id) + " · " + fmtG(s.gramsLeft) : "empty"}</small></span></li>`;
+      return `<li class="plain">${s ? swatch(s.hex, s.clear) : '<span class="sw" data-none="1"></span>'}<span class="who"><b>${placeName(p)}</b><small>${s ? esc(nameOf(s)) + " · " + esc(s.id) + " · " + fmtG(s.gramsLeft) : "empty"}</small></span></li>`;
     });
-    for (const s of by("dryer")) rows.push(`<li class="plain">${swatch(s.hex)}<span class="who"><b>Dryer: ${esc(nameOf(s))}</b><small>${esc(s.id)} · ${whenDone(s)}</small></span></li>`);
+    for (const s of by("dryer")) rows.push(`<li class="plain">${swatch(s.hex, s.clear)}<span class="who"><b>Dryer: ${esc(nameOf(s))}</b><small>${esc(s.id)} · ${whenDone(s)}</small></span></li>`);
     $("slots").innerHTML = rows.join("");
   }
   function renderSpool(){
     $("spool").hidden = !cur; $("dry").hidden = true;
     if (!cur) return;
-    $("s-sw").innerHTML = swatch(cur.hex);
+    $("s-sw").innerHTML = swatch(cur.hex, cur.clear);
     $("s-name").textContent = nameOf(cur);
     $("s-meta").textContent = `${cur.id} · ${fmtG(cur.gramsLeft)} of ${fmtG(cur.netG)} · now: ${placeName(cur.place)}${cur.place === "dryer" ? " (" + whenDone(cur) + ")" : ""} · received ${cur.received}`;
     $("w-g").value = cur.gramsLeft;

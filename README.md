@@ -98,7 +98,10 @@ demo `spools-demo`), its own pages and its own labels. Same keys.
   **Reorder** list and settings (reorder limit, drying table). **Fill from photo**: photograph
   one spool's maker label and the form fills in brand, material, colour and net grams (the
   photo helper's `POST /spool-read`, `claude -p` like the food photos; anything it can't read
-  is left for you to type).
+  is left for you to type). **Transparent / clear** tick box on add and edit: shown as
+  "Cyan (clear)" with a 💧 swatch, "clear" on the label, and its own reorder group (a clear
+  cyan never counts toward a solid cyan). The photo reader ticks it from words like
+  transparent / translucent / clear.
 - **`spool-scan.html`**: scan a spool (camera, Bluetooth scanner or type its number) and tap
   where it is now: Shelf / Dryer / AMS 1-4 / External / Empty. One spool per AMS slot and on
   External: putting one where another is offers to send the old one back to the shelf.

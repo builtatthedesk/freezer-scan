@@ -7,7 +7,7 @@ page sends, and answers with the foods it sees. Meant to sit behind
     POST /suggest   header x-key: <WRITE_KEY>   body {"image": "data:image/jpeg;base64,..."}
                     -> {"items": [{"name", "brand", "count", "date"}]}
     POST /spool-read  same, photo of a filament spool's maker label
-                    -> {"spool": {"brand", "material", "colour", "hex", "netG"}}  (null = unreadable)
+                    -> {"spool": {"brand", "material", "colour", "hex", "clear", "netG"}}  (null = unreadable)
     POST /print     header x-key   body {"image": "data:image/png;base64,..."}  (one finished label)
                     optional "printer": one of LABEL_PRINTER (default: the first)
                     -> {"ok": true, "printer": ...}  printed with label-print
@@ -301,8 +301,9 @@ Read what is printed on it. Never invent: anything you can't read -> null.
 - material: the filament type in capitals as printed, with a finish if one is printed: "PLA", "PLA MATTE", "PLA SILK", "PLA+", "PETG", "PETG-CF", "ABS", "ASA", "TPU 95A".
 - colour: the colour name as printed, in a few words ("Galaxy Black", "Red"); if no name is printed but the filament or label shows the colour, a plain one-word colour.
 - hex: a #RRGGBB close to the filament colour if you can see the filament or a printed colour swatch, else null.
+- clear: true if the label says transparent, translucent, clear, crystal or "trans" (or the filament visibly is), else false.
 - netG: net filament weight in grams (1 kg -> 1000, 0.5 kg -> 500, 250 g -> 250); never the gross weight or the spool weight; null if not printed.
-Reply with ONLY this JSON, nothing else: {{"brand": null, "material": null, "colour": null, "hex": null, "netG": null}}"""
+Reply with ONLY this JSON, nothing else: {{"brand": null, "material": null, "colour": null, "hex": null, "clear": false, "netG": null}}"""
 
 
 def _clean(v, n: int) -> str | None:
@@ -319,8 +320,13 @@ def read_spool(jpeg: bytes) -> dict:
         net = None if isinstance(raw, bool) else int(round(float(raw)))
     except (TypeError, ValueError, OverflowError):
         net = None
+    clear = d.get("clear") is True
+    colour = _clean(d.get("colour"), 40)
+    if colour and clear:   # the tick box says it: "Transparent Cyan" -> "Cyan"
+        colour = re.sub(r"(?i)\b(semi-?)?(transparent|translucent|clear|trans)\b[\s-]*", "", colour).strip(" -") or colour
     return {"brand": _clean(d.get("brand"), 40), "material": mat.upper() if mat else None,
-            "colour": _clean(d.get("colour"), 40),
+            "colour": colour,
+            "clear": clear,
             "hex": hexv.lower() if re.fullmatch(r"#[0-9a-fA-F]{6}", hexv) else None,
             "netG": net if net and 1 <= net <= 10000 else None}
 
@@ -454,7 +460,7 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             ONE_AT_A_TIME.release()
         if route == "spool-read":
-            log(f"spool-read ok: {sum(v is not None for v in spool.values())}/5 fields")
+            log(f"spool-read ok: {sum(v not in (None, False) for v in spool.values())}/6 fields")
             return self.reply(200, {"spool": spool})
         log(f"suggest ok: {len(items)} item(s)")
         self.reply(200, {"items": items})

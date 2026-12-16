@@ -578,7 +578,7 @@
       const ids = spoolHash[1].split(",").filter(id => /^SP-\d{4,6}$/.test(id));
       const list = ids.map(id => all.find(s => s.id === id)).filter(Boolean);
       if (!list.length) return msg("Those spools aren't on the list.", true);
-      const fresh = list.map(s => ({ payload: "SPOOL: " + s.id, title: s.id, small: [s.brand, s.colour, s.material].filter(Boolean).join(" "), file: s.id, id: s.id }));
+      const fresh = list.map(s => ({ payload: "SPOOL: " + s.id, title: s.id, small: [s.brand, s.colour, s.clear ? "clear" : "", s.material].filter(Boolean).join(" "), file: s.id, id: s.id }));
       for (const l of fresh) l.canvas = draw(l);
       made = fresh; printed = 0;
       renderMade();
