@@ -91,9 +91,12 @@ separate Netlify Blobs store, `scanlog`, so a bad scan can be looked into later.
 A second inventory on the same server, kept apart from the food: its own store (`spools`,
 demo `spools-demo`), its own pages and its own labels. Same keys.
 
-- **`spools.html`**: add spools (brand, material, colour name + swatch, net grams, date
-  received, how many: a 4-pack is 4 spools), then the label maker opens with one label per
-  spool. Counts per material + colour ("Red PETG: 2 on the shelf, 1 in AMS 1"), every spool
+- **`spools.html`**: make labels for new spools (brand, material, colour name + swatch, net
+  grams, date, how many: a 4-pack is 4 labels). Like the freezer, **making a label adds
+  nothing**: it only reserves numbers, and the label's code carries the details
+  (`SPOOL: SP-0003 | PETG | Sunlu | Cyan | #00BCD4 | 1000 | clear | 2026-12-15`). The
+  **first scan** of that label adds the spool to the shelf (`POST spools/scan-in`); older
+  ID-only labels (`SPOOL: SP-0003`) still scan for spools already on the list. Counts per material + colour ("Red PETG: 2 on the shelf, 1 in AMS 1"), every spool
   oldest received first, grams left (tap a spool to weigh it in, edit or reprint), filters,
   **Reorder** list and settings (reorder limit, drying table). **Fill from photo**: photograph
   one spool's maker label and the form fills in brand, material, colour and net grams (the
@@ -121,7 +124,9 @@ API (header `x-key`; read key can read, write key for the rest):
 |---|---|
 | `GET /api/spools` | `{ spools: [{ id, brand, material, colour, hex, netG, gramsLeft, place, received, dry? }], settings, reorder }`, oldest first. `place` = `shelf`, `dryer`, `ams1`-`ams4`, `ext`, `empty`. |
 | `POST /api/spools/use` | `{ slot: "A1".."A4"\|"Ext" or spool: "SP-0001", grams, ref?, job? }` takes grams off after a print. Same `ref` = subtracted once. |
-| `POST /api/spools/add` | `{ brand, material, colour, hex, netG, received, count }` -> `{ ids }` |
+| `POST /api/spools/ids` | `{ brand, material, colour, hex, clear, netG, received, count }` -> `{ ids, spool }`: reserves numbers for new labels, adds nothing |
+| `POST /api/spools/scan-in` | `{ id, brand, material, colour, hex, clear, netG, received }` (from a scanned label) -> `{ spool, added }` |
+| `POST /api/spools/add` | `{ brand, material, colour, hex, netG, received, count }` -> `{ ids }` (adds straight away; the pages no longer use it) |
 | `PUT /api/spools/:id` | edit fields or `gramsLeft` |
 | `POST /api/spools/:id/move` | `{ place, hours?, tempC?, bump? }` |
 | `POST /api/spools/:id/remove` | a spool added by mistake |

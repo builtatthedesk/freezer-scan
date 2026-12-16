@@ -38,7 +38,8 @@
   <details id="used-box" hidden><summary>Used up (<span id="used-n">0</span>)</summary><ul id="used"></ul></details>
 
   <section id="add-box" hidden>
-    <h2>➕ Add spools</h2>
+    <h2>➕ New spool labels</h2>
+    <p class="hint">Making labels doesn't add anything. A spool joins the list the first time you scan its label.</p>
     <form id="add" class="card form">
       <button type="button" id="a-photo">📷 Fill from photo of the label</button>
       <input type="file" id="a-photo-file" accept="image/*" capture="environment" hidden>
@@ -53,7 +54,7 @@
         <div><label class="f" for="a-recv">Received</label><input id="a-recv" type="date"></div>
         <div><label class="f" for="a-n">How many</label><input id="a-n" type="number" min="1" max="24" value="1"></div>
       </div>
-      <button type="submit" id="a-go">Add and make labels</button>
+      <button type="submit" id="a-go">Make labels</button>
     </form>
     <datalist id="brands"></datalist><datalist id="cols"></datalist>
     <datalist id="mats"><option>PLA</option><option>PLA MATTE</option><option>PLA SILK</option><option>PLA-CF</option><option>PETG</option><option>PETG-CF</option><option>ABS</option><option>ASA</option><option>TPU</option><option>PA</option><option>PC</option></datalist>
@@ -267,7 +268,7 @@
       if (typeof sp.clear === "boolean") { $("a-clear").checked = sp.clear; if (sp.clear) got.push("clear"); }
       if (sp.hex) { $("a-hex").value = sp.hex; hexTouched = true; }
       else { hexTouched = false; $("a-hex").value = "#cccccc"; $("a-col").dispatchEvent(new Event("change")); }
-      say(got.length ? `Filled in ${got.join(", ")}${missed.length ? "; couldn't read " + missed.join(", ") : ""}. Check it, then add.` : "Couldn't read anything off that photo. Try closer, or type it in.");
+      say(got.length ? `Filled in ${got.join(", ")}${missed.length ? "; couldn't read " + missed.join(", ") : ""}. Check it, then make the labels.` : "Couldn't read anything off that photo. Try closer, or type it in.");
     } catch (err) { say(err.message); }
     finally { $("a-photo").disabled = false; }
   };
@@ -277,9 +278,10 @@
     if (hexTouched || $("a-hex").value !== "#cccccc") b.hex = $("a-hex").value;
     $("a-go").disabled = true;
     try {
-      const r = await api("POST", "spools/add", b);
-      msg(`Added ${r.ids.join(", ")}. Opening the label maker…`);
-      location.href = "label.html" + keyHash + (keyHash ? "&" : "#") + "spools=" + r.ids.join(",");
+      const r = await api("POST", "spools/ids", b);
+      msg(`Labels ${r.ids.join(", ")} ready. Opening the label maker…`);
+      const info = encodeURIComponent(JSON.stringify(Object.assign({ ids: r.ids }, r.spool)));
+      location.href = "label.html" + keyHash + (keyHash ? "&" : "#") + "newspools=" + info;
     } catch (err) { msg(err.message, true); $("a-go").disabled = false; }
   };
 

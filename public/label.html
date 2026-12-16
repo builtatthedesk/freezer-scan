@@ -566,19 +566,31 @@
     } catch (e) { msg("Couldn't load the bin (" + e.message + ").", true); }
   })();
 
-  // Filament spools (spools.html) land here as #spools=SP-0001,SP-0002: one label each, the
-  // code holds only "SPOOL: SP-0001" (no "ID:", so no freezer page can take it for food).
+  // Filament spools (spools.html). #newspools=<json {ids, brand, material, ...}>: labels for
+  // reserved numbers, not on the list yet (the first scan adds them). #spools=SP-0001,...: reprints.
+  // The code is one line with the details (see spools-common.js parseCode), never "ID:" or
+  // "Printed:", so no freezer page can take it for food.
+  const spoolText = (v) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^ -~]/g, "").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
+  const spoolPayload = (s) => "SPOOL: " + s.id + " | " + [s.material, s.brand, s.colour, s.hex || "", s.netG || "", s.clear ? "clear" : "", s.received || ""].map(spoolText).join(" | ");
+  const spoolLabel = (s) => ({ payload: spoolPayload(s), title: s.id, small: [s.brand, s.colour, s.clear ? "clear" : "", s.material].filter(Boolean).join(" "), file: s.id, id: s.id });
   const spoolHash = location.hash.match(/[#&]spools=([\w,-]+)/);
-  if (spoolHash && key) (async () => {
+  const newSpools = location.hash.match(/[#&]newspools=([^&]+)/);
+  if ((spoolHash || newSpools) && key) (async () => {
     $("form").hidden = true; document.querySelector(".kinds").hidden = true;      // only spool labels here
     $("sub").replaceChildren("Spool labels: pick what to print on, then print. ");
     const back = document.createElement("a"); back.href = "spools.html" + (m ? "#w=" + m[1] : ""); back.textContent = "Back to the spools"; $("sub").append(back);
     try {
-      const all = (await api("GET", "spools")).spools || [];
-      const ids = spoolHash[1].split(",").filter(id => /^SP-\d{4,6}$/.test(id));
-      const list = ids.map(id => all.find(s => s.id === id)).filter(Boolean);
+      let list;
+      if (newSpools) {
+        const info = JSON.parse(decodeURIComponent(newSpools[1]));
+        list = (info.ids || []).filter(id => /^SP-\d{4,6}$/.test(id)).map(id => Object.assign({}, info, { id }));
+      } else {
+        const all = (await api("GET", "spools")).spools || [];
+        const ids = spoolHash[1].split(",").filter(id => /^SP-\d{4,6}$/.test(id));
+        list = ids.map(id => all.find(s => s.id === id)).filter(Boolean);
+      }
       if (!list.length) return msg("Those spools aren't on the list.", true);
-      const fresh = list.map(s => ({ payload: "SPOOL: " + s.id, title: s.id, small: [s.brand, s.colour, s.clear ? "clear" : "", s.material].filter(Boolean).join(" "), file: s.id, id: s.id }));
+      const fresh = list.map(spoolLabel);
       for (const l of fresh) l.canvas = draw(l);
       made = fresh; printed = 0;
       renderMade();

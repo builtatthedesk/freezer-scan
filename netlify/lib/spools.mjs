@@ -4,6 +4,10 @@
 // take one for food). api.mjs hands every /api/spools/... request here; same keys.
 //
 //   GET  /api/spools                   read key -> { spools, settings, reorder, places, canWrite }
+//   POST /api/spools/ids               write key, { brand, material, colour, hex, clear, netG, received, count }
+//                                        -> { ids, spool } reserves numbers for new labels; nothing joins the list yet
+//   POST /api/spools/scan-in           write key, { id, brand, material, ... } from a scanned label -> { spool, added }
+//                                        (first scan of a label adds it to the shelf, like the freezer)
 //   POST /api/spools/add               write key, { brand, material, colour, hex, clear, netG, received, count } -> { ids }
 //   PUT  /api/spools/:id               write key, edit { brand, material, colour, hex, clear, netG, received, gramsLeft }  (clear = transparent/translucent)
 //   POST /api/spools/:id/move          write key, { place, hours?, tempC?, bump? } (bump: move a spool already in that AMS slot / External to the shelf)
@@ -231,6 +235,54 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
     return json(200, { ok: true, ids });
   }
 
+  // New labels: reserve numbers only. The label carries the details; the first scan adds it.
+  if (req.method === "POST" && path[0] === "ids" && !path[1]) {
+    const b = (await readJson(req)) || {};
+    const f = cleanFields(b, false);
+    if (typeof f === "string") return json(400, { error: f });
+    // The label code is plain ASCII (scanners type nothing else): the details must survive that.
+    const ascii = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^ -~]/g, "").trim();
+    if (!ascii(f.material)) return json(400, { error: "Write the material in English letters (PLA, PETG, ...)." });
+    if (!ascii(f.colour) && !f.hex) return json(400, { error: "Write the colour name in English letters, or pick a colour." });
+    const n = Math.max(1, Math.min(24, Math.floor(Number(b.count) || 1)));
+    let ids = [];
+    const stop = await update(store, "state", (st) => {
+      st.spools = st.spools || {};
+      let next = st.next || 1;
+      ids = [];
+      for (let i = 0; i < n; i++) {
+        let id; do { id = "SP-" + String(next++).padStart(4, "0"); } while (st.spools[id]);
+        ids.push(id);
+      }
+      st.next = next;
+    });
+    if (stop) return stop;
+    return json(200, { ok: true, ids, spool: f });
+  }
+  if (req.method === "POST" && path[0] === "scan-in" && !path[1]) {
+    const b = (await readJson(req)) || {};
+    const id = String(b.id || "").toUpperCase();
+    if (!SPOOL_ID_RE.test(id)) return json(400, { error: "That isn't a spool number." });
+    const f = cleanFields(b, false);
+    if (typeof f === "string") return json(400, { error: "That label is missing something: " + f });
+    let spool = null, added = false;
+    const stop = await update(store, "state", (st) => {
+      st.spools = st.spools || {};
+      added = false;
+      if (Object.hasOwn(st.spools, id)) { spool = st.spools[id]; return; }
+      if (Object.keys(st.spools).length + 1 > (demo ? DEMO_MAX : MAX_SPOOLS)) return json(400, { error: "The list is full." });
+      spool = st.spools[id] = { id, ...f, gramsLeft: f.netG, place: "shelf", placeAt: now, createdAt: now, modAt: now };
+      st.next = Math.max(st.next || 1, Number(id.slice(3)) + 1);
+      added = true;
+    });
+    if (stop) return stop;
+    if (added) {
+      await addHistory(store, [{ at: now, id, text: nameOf(f), action: "added", to: "shelf", grams: f.netG, device }]);
+      reorderCheck(store, demo);
+    }
+    return json(200, { ok: true, spool, added });
+  }
+
   if (req.method === "POST" && path[0] === "use" && !path[1]) {
     const b = (await readJson(req)) || {};
     const g = grams(b.grams);
@@ -295,7 +347,10 @@ export async function spoolsApi(req, path, { getStore, canWrite, demo }){
 
   if (req.method === "POST" && path[1] === "remove" && !path[2]) {
     let old = null;
-    const stop = await update(store, "state", (st) => { old = (st.spools || {})[id]; if (!old) return json(404, { error: "No such spool." }); delete st.spools[id]; });
+    const stop = await update(store, "state", (st) => {
+      old = (st.spools || {})[id]; if (!old) return json(404, { error: "No such spool." });
+      delete st.spools[id];   // scanning its label later adds it again: a label in hand is real
+    });
     if (stop) return stop;
     await addHistory(store, [{ at: now, id, text: nameOf(old), action: "removed", from: old.place, device }]);
     reorderCheck(store, demo);
