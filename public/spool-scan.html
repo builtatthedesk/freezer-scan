@@ -176,10 +176,18 @@
     if (p.kind === "freezer") { beep(false); result("That's a freezer label, not a spool. Scan it on the freezer page.", false); return false; }
     if (p.kind !== "spool") { beep(false); result("Not a spool label: " + p.raw.slice(0, 60), false); return false; }
     if (!data) await load();
-    const s = data && data.spools.find(x => x.id === p.id);
-    if (!s) { beep(false); result(`${p.id} isn't on the spool list.`, false); return false; }
+    let s = data && data.spools.find(x => x.id === p.id), added = false;
+    if (!s && p.info) {                         // first scan of a new label: it joins the list on the shelf
+      try {
+        const r = await api("POST", "spools/scan-in", Object.assign({ id: p.id }, p.info));
+        s = r.spool; added = r.added; await load();
+      } catch (e) { beep(false); result(`Couldn't add ${p.id}: ${e.message}`, false); return false; }
+    }
+    if (!s) { beep(false); result(`${p.id} isn't on the spool list, and its label is an old one with no details. Make a new label on the spools page.`, false); return false; }
     beep(true);
-    cur = s; $("result").hidden = true; renderSpool();
+    cur = s; renderSpool();
+    if (added) result(`Added ${s.id} (${nameOf(s)}) to the list, on the shelf. Tap where it goes if it isn't the shelf.`, true);
+    else $("result").hidden = true;
     closeCam();
     $("spool").scrollIntoView({ behavior: "smooth", block: "start" });
     return true;

@@ -36,10 +36,21 @@ window.SP = (() => {
   function msg(t, err){ const m = $("msg"); if (!m) return; m.textContent = t; m.classList.toggle("err", !!err); }
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   // What a scanned code is: a spool, a freezer-page label (refused here), or something else.
+  // Spool label code, one line so no freezer page splits it into food:
+  //   SPOOL: SP-0003 | PETG | Sunlu | Cyan | #00BCD4 | 1000 | clear | 2026-12-15
+  // (material | brand | colour | swatch | net g | clear or blank | date made). Older labels: "SPOOL: SP-0003".
   function parseCode(raw){
     const s = String(raw || "").replace(/\r\n?/g, "\n").trim();
-    const m = s.match(/^SPOOL:\s*(SP-\d{4,6})\s*$/i);
-    if (m) return { kind: "spool", id: m[1].toUpperCase() };
+    const m = s.match(/^SPOOL:\s*(SP-\d{4,6})\s*(?:\|([^\n]*))?$/i);
+    if (m) {
+      const out = { kind: "spool", id: m[1].toUpperCase() };
+      if (m[2] != null) {
+        const f = m[2].split("|").map(x => x.trim());
+        out.info = { material: f[0] || "", brand: f[1] || "", colour: f[2] || "", hex: /^#[0-9A-F]{6}$/i.test(f[3] || "") ? f[3] : "",
+                     netG: Number(f[4]) || 1000, clear: /^clear$/i.test(f[5] || ""), received: /^\d{4}-\d{2}-\d{2}$/.test(f[6] || "") ? f[6] : "" };
+      }
+      return out;
+    }
     if (/(^|\n)\s*(LOC|CMD|BIN):|ID:\s*\d{6}-\d{3,}|ID:\d{6}-|Printed:\s*\d{4}-/i.test(s)) return { kind: "freezer", raw: s };
     return { kind: "unknown", raw: s };
   }
