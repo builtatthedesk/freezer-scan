@@ -596,8 +596,8 @@
       if (copySpool) {
         const raw = decodeURIComponent(copySpool[1]).trim();
         const c = raw.match(/^SPOOL:\s*(SP-\d{4,6})\s*(?:\|(.*))?$/i);
-        if (!c || /[^ -~]/.test(raw)) return msg("That isn't a spool label code.", true);
-        const f = (c[2] || "").split("|").map(x => x.trim());   // material | brand | colour | hex | g | clear | date
+        const f = (c && c[2] || "").split("|").map(x => x.trim());   // material | brand | colour | hex | g | clear | date
+        if (!c || /[^ -~]/.test(raw) || f.length !== 7 || !/^\d{4}-\d{2}-\d{2}$/.test(f[6])) return msg("That isn't a complete spool label code.", true);
         const fresh = [{ payload: raw, title: c[1].toUpperCase(), small: [f[1], f[2], /^clear$/i.test(f[5] || "") ? "clear" : "", f[0]].filter(Boolean).join(" "), file: c[1].toUpperCase(), id: c[1].toUpperCase() }];
         for (const l of fresh) l.canvas = draw(l);
         made = fresh; printed = 0;

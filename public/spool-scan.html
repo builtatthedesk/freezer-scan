@@ -239,10 +239,12 @@
   async function openCam(quiet){
     if (cam) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return quiet ? null : result("This browser can't use the camera (it needs the https link).", false);
+    const me = cam = { stream: null, timer: 0 };      // claimed before the permission prompt: no second opener
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); }
-    catch (e) { return quiet ? null : result(e.name === "NotAllowedError" ? "Allow the camera for this page, then try again." : (e.message || e.name), false); }
-    const me = cam = { stream, timer: 0 };
+    catch (e) { if (cam === me) cam = null; return quiet ? null : result(e.name === "NotAllowedError" ? "Allow the camera for this page, then try again." : (e.message || e.name), false); }
+    if (cam !== me) { stream.getTracks().forEach(t => t.stop()); return; }   // closed (a scan came in) while asking
+    me.stream = stream;
     $("camview").hidden = false; document.body.style.overflow = "hidden";
     const v = $("cam-video"); v.srcObject = stream; try { await v.play(); } catch {}
     let read; try { read = await qrReader(); } catch { closeCam(); return result("Camera scanning didn't load.", false); }
@@ -266,7 +268,7 @@
   function closeCam(){
     if (!cam) return;
     const me = cam; cam = null; clearTimeout(me.timer);
-    me.stream.getTracks().forEach(t => t.stop());
+    if (me.stream) me.stream.getTracks().forEach(t => t.stop());
     $("cam-video").srcObject = null; $("camview").hidden = true; document.body.style.overflow = "";
     $("cam-aim").classList.remove("hit"); $("cam-tip").textContent = "Point at a spool label";
   }
