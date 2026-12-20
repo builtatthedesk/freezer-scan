@@ -99,3 +99,10 @@ the reel or reprint it from spools.html (tap spool -> Reprint, same SP number), 
 - Reserved + printed on Office (helper "Printed" for all 6): SP-0051 Cyan (10603, spool), SP-0052 Cobalt Blue
   (10604, refill), SP-0053 Black (10101, spool), SP-0054 Jade White (10100, refill), SP-0055 Blue (10601, refill),
   SP-0056 Light Gray (10104, refill).
+
+## Addendum 2026-12-19 21:05: reprint a scanned label (#22) LIVE
+- Scan page "Print a copy of this label" = exact same code (box -> bag -> reel); camera opens on load on phones + "Type it in"; "New label from photo" top link; label page Scan them in + Next.
+- Reviewer: camera race on auto-open (double stream / overlay after a scan) + copy accepting incomplete codes, fixed pre-merge.
+- Deployed monitors2, backup `~/freezer-backups/public.bak.20261219-2105`; freezer 195 items, spools 20 unchanged.
+- Rollback: restore that backup into ~/freezer/freezer-scan/public, revert #22, rebuild container.
+- Office printer relay still session-started (pid from 12-15), startup task QL9100Bridge NOT installed.
