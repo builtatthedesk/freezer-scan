@@ -49,6 +49,7 @@
 
   <section id="spool" class="card" hidden>
     <div class="head"><span id="s-sw"></span><div class="who"><b id="s-name"></b><small id="s-meta"></small></div></div>
+    <p style="margin:10px 0 0"><a class="btn alt" id="s-copy" style="display:block;text-align:center">🏷️ Print a copy of this label</a></p>
     <div class="places" id="places"></div>
     <form id="dry" class="form" hidden>
       <p><b id="dry-q"></b></p>
@@ -72,7 +73,7 @@
 <div id="camview" hidden>
   <video id="cam-video" playsinline muted></video>
   <div id="cam-aim"></div>
-  <div class="cam-foot"><span id="cam-tip">Point at a spool label</span><button type="button" id="cam-done">Done</button></div>
+  <div class="cam-foot"><span id="cam-tip">Point at a spool label</span><button type="button" id="cam-type" class="alt">⌨️ Type it in</button><button type="button" id="cam-done">Done</button></div>
 </div>
 
 <script src="spools-common.js"></script>
@@ -187,6 +188,9 @@
     if (!s) { beep(false); result(`${p.id} isn't on the spool list, and its label is an old one with no details. Make a new label on the spools page.`, false); return false; }
     beep(true);
     cur = s; renderSpool();
+    // Copy for the reel: the exact code just scanned (same spool, never a second one). A typed ID
+    // or an old ID-only label has no details, so that copy is rebuilt from the list instead.
+    $("s-copy").href = "label.html" + (keyHash ? keyHash + "&" : "#") + (p.info ? "copyspool=" + encodeURIComponent(String(raw).trim()) : "spools=" + s.id);
     if (added) result(`Added ${s.id} (${nameOf(s)}) to the list, on the shelf. Tap where it goes if it isn't the shelf.`, true);
     else $("result").hidden = true;
     closeCam();
@@ -232,12 +236,12 @@
       return r ? [r.data] : [];
     };
   }
-  async function openCam(){
+  async function openCam(quiet){
     if (cam) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return result("This browser can't use the camera (it needs the https link).", false);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return quiet ? null : result("This browser can't use the camera (it needs the https link).", false);
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); }
-    catch (e) { return result(e.name === "NotAllowedError" ? "Allow the camera for this page, then try again." : (e.message || e.name), false); }
+    catch (e) { return quiet ? null : result(e.name === "NotAllowedError" ? "Allow the camera for this page, then try again." : (e.message || e.name), false); }
     const me = cam = { stream, timer: 0 };
     $("camview").hidden = false; document.body.style.overflow = "hidden";
     const v = $("cam-video"); v.srcObject = stream; try { await v.play(); } catch {}
@@ -266,13 +270,15 @@
     $("cam-video").srcObject = null; $("camview").hidden = true; document.body.style.overflow = "";
     $("cam-aim").classList.remove("hit"); $("cam-tip").textContent = "Point at a spool label";
   }
-  $("cam-btn").onclick = openCam; $("cam-done").onclick = closeCam;
+  $("cam-btn").onclick = () => openCam(false); $("cam-done").onclick = closeCam;
+  $("cam-type").onclick = () => { closeCam(); $("manual-in").focus(); };
   document.addEventListener("visibilitychange", () => { if (document.hidden) closeCam(); });
 
   if (!key) $("sub").textContent = "Open this page from your link (with #w=) once.";
   else load().then(() => {           // "Move it" on the spool list lands here as #spool=SP-0001
     const m = location.hash.match(/[#&]spool=(SP-\d{4,6})/);
     if (m) scanned("SPOOL: " + m[1]);
+    else if (matchMedia("(pointer: coarse)").matches) openCam(true);   // phone: camera straight away (Bluetooth scanner still works)
   });
 })();
 </script>

@@ -114,6 +114,7 @@
       <button class="main" type="button" id="print">Print</button>
       <button class="alt" type="button" id="save">Save images</button>
       <span id="remote-print" hidden></span>
+      <button class="main" type="button" id="next" hidden></button>
       <button class="alt" type="button" id="clear" hidden>Start a new sheet</button>
     </div>
     <ul class="hint" id="hint-roll">
@@ -568,6 +569,8 @@
 
   // Filament spools (spools.html). #newspools=<json {ids, brand, material, ...}>: labels for
   // reserved numbers, not on the list yet (the first scan adds them). #spools=SP-0001,...: reprints.
+  // #copyspool=<scanned code>: an exact copy of a label just scanned (spool-scan.html), same
+  // code byte for byte, so the label moved from the box to the reel is the same spool.
   // The code is one line with the details (see spools-common.js parseCode), never "ID:" or
   // "Printed:", so no freezer page can take it for food.
   const spoolText = (v) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^ -~]/g, "").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
@@ -575,12 +578,34 @@
   const spoolLabel = (s) => ({ payload: spoolPayload(s), title: s.id, small: [s.brand, s.colour, s.clear ? "clear" : "", s.material].filter(Boolean).join(" "), file: s.id, id: s.id });
   const spoolHash = location.hash.match(/[#&]spools=([\w,-]+)/);
   const newSpools = location.hash.match(/[#&]newspools=([^&]+)/);
-  if ((spoolHash || newSpools) && key) (async () => {
+  const copySpool = location.hash.match(/[#&]copyspool=([^&]+)/);
+  if ((spoolHash || newSpools || copySpool) && key) (async () => {
     $("form").hidden = true; document.querySelector(".kinds").hidden = true;      // only spool labels here
     $("sub").replaceChildren("Spool labels: pick what to print on, then print. ");
-    const back = document.createElement("a"); back.href = "spools.html" + (m ? "#w=" + m[1] : ""); back.textContent = "Back to the spools"; $("sub").append(back);
+    const wh = m ? "#w=" + m[1] : "";
+    const back = document.createElement("a"); back.href = "spools.html" + wh; back.textContent = "Back to the spools"; $("sub").append(back);
+    const scanIn = document.createElement("a"); scanIn.href = "spool-scan.html" + wh; scanIn.textContent = "Scan them in";
+    $("sub").append(" · ", scanIn);
+    // Big button next to Print: straight back to where the label was asked for, ready for the next one.
+    const next = newSpools ? ["↩️ Next label from a photo", "spools.html" + (wh ? wh + "&" : "#") + "next=photo"]
+               : copySpool ? ["↩️ Scan the next label", "spool-scan.html" + wh]
+               : ["↩️ Back to the spools", "spools.html" + wh];
+    $("next").textContent = next[0]; $("next").onclick = () => { location.href = next[1]; }; $("next").hidden = false;
     try {
       let list;
+      if (copySpool) {
+        const raw = decodeURIComponent(copySpool[1]).trim();
+        const c = raw.match(/^SPOOL:\s*(SP-\d{4,6})\s*(?:\|(.*))?$/i);
+        if (!c || /[^ -~]/.test(raw)) return msg("That isn't a spool label code.", true);
+        const f = (c[2] || "").split("|").map(x => x.trim());   // material | brand | colour | hex | g | clear | date
+        const fresh = [{ payload: raw, title: c[1].toUpperCase(), small: [f[1], f[2], /^clear$/i.test(f[5] || "") ? "clear" : "", f[0]].filter(Boolean).join(" "), file: c[1].toUpperCase(), id: c[1].toUpperCase() }];
+        for (const l of fresh) l.canvas = draw(l);
+        made = fresh; printed = 0;
+        renderMade();
+        msg(`Copy of ${fresh[0].id}'s label ready: same code as the one you scanned.`);
+        $("out").scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
       if (newSpools) {
         const info = JSON.parse(decodeURIComponent(newSpools[1]));
         list = (info.ids || []).filter(id => /^SP-\d{4,6}$/.test(id)).map(id => Object.assign({}, info, { id }));

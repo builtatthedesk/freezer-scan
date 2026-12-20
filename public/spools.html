@@ -11,7 +11,7 @@
 <body>
 <div class="wrap">
   <h1>🧵 Filament spools</h1>
-  <p class="sub"><a id="to-scan" href="spool-scan.html">📷 Scan a spool</a> · <a id="to-hist" href="spool-history.html">🕑 History</a> · <span id="sub">Loading…</span></p>
+  <p class="sub"><a id="to-scan" href="spool-scan.html">📷 Scan a spool</a> · <a id="to-photo" href="#add-box">🏷️ New label from photo</a> · <a id="to-hist" href="spool-history.html">🕑 History</a> · <span id="sub">Loading…</span></p>
   <p class="msg" id="msg" role="status"></p>
 
   <section id="reorder-box" hidden>
@@ -255,6 +255,12 @@
     return j.spool || {};
   }
   $("a-photo").onclick = () => $("a-photo-file").click();
+  $("to-photo").onclick = (e) => {          // top link: straight to the camera, form below fills in
+    e.preventDefault();
+    if ($("add-box").hidden) return msg("This link can only view the list.", true);
+    $("add-box").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("a-photo-file").click();
+  };
   $("a-photo-file").onchange = async () => {
     const file = $("a-photo-file").files[0]; $("a-photo-file").value = "";
     if (!file) return;
@@ -287,8 +293,23 @@
 
   $("f-mat").onchange = render; $("f-col").oninput = render;
   setInterval(() => { if (!document.hidden && !open) load(); }, 60000);
+  // Back from the label maker ("Next label from a photo"): land on the form, emptied, ready for
+  // the next photo. The old values are cleared so a field the photo can't read isn't left over
+  // from the last spool. (The camera itself needs a tap: browsers won't open it unasked.)
+  function readyForNext(){
+    if (!/[#&]next=photo/.test(location.hash)) return;
+    history.replaceState(null, "", location.pathname + location.search + location.hash.replace(/[#&]next=photo/, "").replace(/^&/, "#").replace(/^#$/, ""));
+    if ($("add-box").hidden) return;
+    for (const id of ["a-brand", "a-mat", "a-col"]) $(id).value = "";
+    $("a-hex").value = "#cccccc"; hexTouched = false; $("a-clear").checked = false;
+    $("a-net").value = 1000; $("a-n").value = 1; $("a-recv").value = SP.today();
+    $("a-photo-msg").textContent = "Ready for the next spool: tap the button and photograph its label.";
+    $("add-box").scrollIntoView({ block: "start" });
+    $("a-photo").focus({ preventScroll: true });
+  }
+
   if (!key) $("sub").textContent = "Open this page from your link (with #w= or #k=) once.";
-  else load();
+  else load().then(readyForNext);
 })();
 </script>
 </body>
