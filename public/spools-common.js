@@ -17,7 +17,7 @@ window.SP = (() => {
     return j;
   }
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const NAMES = { shelf: "Shelf", dryer: "Dryer", ams1: "AMS 1", ams2: "AMS 2", ams3: "AMS 3", ams4: "AMS 4", ext: "External spool", empty: "Empty" };
+  const NAMES = { shelf: "Shelf", outside: "Outside shelf", dryer: "Dryer", ams1: "AMS 1", ams2: "AMS 2", ams3: "AMS 3", ams4: "AMS 4", ext: "External spool", empty: "Empty" };
   const placeName = (p) => NAMES[p] || p;
   const fmtG = (g) => (Math.round(g) || 0).toLocaleString() + " g";
   const colourOf = (s) => (s.colour || s.hex || "") + (s.clear ? " (clear)" : "");

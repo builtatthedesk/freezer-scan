@@ -137,10 +137,10 @@
       const g = groups[(s.material + "|" + (s.colour || s.hex) + (s.clear ? "|clear" : "")).toLowerCase()] ||= { s, n: 0, g: 0, at: {} };
       g.n++; g.g += s.gramsLeft; g.at[s.place] = (g.at[s.place] || 0) + 1;
     }
-    const order = ["shelf", "dryer", "ams1", "ams2", "ams3", "ams4", "ext"];
+    const order = ["shelf", "outside", "dryer", "ams1", "ams2", "ams3", "ams4", "ext"];
     $("groups").replaceChildren(...Object.values(groups).sort((a, b) => a.s.material.localeCompare(b.s.material) || (a.s.colour || "").localeCompare(b.s.colour || "")).map(g => {
       const li = document.createElement("li"); li.className = "plain";
-      const where = order.filter(p => g.at[p]).map(p => p === "shelf" ? `${g.at[p]} on the shelf` : p === "dryer" ? `${g.at[p]} drying` : `${g.at[p]} in ${placeName(p)}`).join(", ");
+      const where = order.filter(p => g.at[p]).map(p => p === "shelf" ? `${g.at[p]} on the shelf` : p === "outside" ? `${g.at[p]} on the outside shelf` : p === "dryer" ? `${g.at[p]} drying` : `${g.at[p]} in ${placeName(p)}`).join(", ");
       li.innerHTML = `${swatch(g.s.hex, g.s.clear)} <span class="who"><b>${esc(SP.colourOf(g.s))} ${esc(g.s.material)}</b><small>${where}</small></span><span class="g">${fmtG(g.g)}</span>`;
       return li;
     }));

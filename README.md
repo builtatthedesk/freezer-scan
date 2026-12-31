@@ -106,7 +106,7 @@ demo `spools-demo`), its own pages and its own labels. Same keys.
   cyan never counts toward a solid cyan). The photo reader ticks it from words like
   transparent / translucent / clear.
 - **`spool-scan.html`**: scan a spool (camera, Bluetooth scanner or type its number) and tap
-  where it is now: Shelf / Dryer / AMS 1-4 / External / Empty. One spool per AMS slot and on
+  where it is now: Shelf / Outside shelf / Dryer / AMS 1-4 / External / Empty. One spool per AMS slot and on
   External: putting one where another is offers to send the old one back to the shelf.
   Dryer records start, temperature and hours from the drying table (default PLA 50 C 4-6 h,
   PETG 65 C 8 h) and shows when it's done; a material not in the table is asked for.
@@ -122,7 +122,7 @@ API (header `x-key`; read key can read, write key for the rest):
 
 | Call | What |
 |---|---|
-| `GET /api/spools` | `{ spools: [{ id, brand, material, colour, hex, netG, gramsLeft, place, received, dry? }], settings, reorder }`, oldest first. `place` = `shelf`, `dryer`, `ams1`-`ams4`, `ext`, `empty`. |
+| `GET /api/spools` | `{ spools: [{ id, brand, material, colour, hex, netG, gramsLeft, place, received, dry? }], settings, reorder }`, oldest first. `place` = `shelf`, `outside` (Outside shelf), `dryer`, `ams1`-`ams4`, `ext`, `empty`. |
 | `POST /api/spools/use` | `{ slot: "A1".."A4"\|"Ext" or spool: "SP-0001", grams, ref?, job? }` takes grams off after a print. Same `ref` = subtracted once. |
 | `POST /api/spools/ids` | `{ brand, material, colour, hex, clear, netG, received, count }` -> `{ ids, spool }`: reserves numbers for new labels, adds nothing |
 | `POST /api/spools/scan-in` | `{ id, brand, material, colour, hex, clear, netG, received }` (from a scanned label) -> `{ spool, added }` |

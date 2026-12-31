@@ -21,8 +21,8 @@
 // Data: one blob "state" = { spools: { id: spool }, next, refs: { ref: at }, notified: [group] }
 // (one blob, so a move and a use can never half-happen), "settings", and history/YYYY-MM.
 
-export const PLACES = ["shelf", "dryer", "ams1", "ams2", "ams3", "ams4", "ext", "empty"];
-export const PLACE_NAMES = { shelf: "Shelf", dryer: "Dryer", ams1: "AMS 1", ams2: "AMS 2", ams3: "AMS 3", ams4: "AMS 4", ext: "External spool", empty: "Empty" };
+export const PLACES = ["shelf", "outside", "dryer", "ams1", "ams2", "ams3", "ams4", "ext", "empty"];
+export const PLACE_NAMES = { shelf: "Shelf", outside: "Outside shelf", dryer: "Dryer", ams1: "AMS 1", ams2: "AMS 2", ams3: "AMS 3", ams4: "AMS 4", ext: "External spool", empty: "Empty" };
 const SINGLE = new Set(["ams1", "ams2", "ams3", "ams4", "ext"]);          // one spool at a time
 const SLOT_ALIAS = { a1: "ams1", a2: "ams2", a3: "ams3", a4: "ams4", ext: "ext", external: "ext", ams1: "ams1", ams2: "ams2", ams3: "ams3", ams4: "ams4" };
 const DEFAULT_SETTINGS = {
