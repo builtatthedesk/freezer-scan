@@ -106,7 +106,7 @@ demo `spools-demo`), its own pages and its own labels. Same keys.
   cyan never counts toward a solid cyan). The photo reader ticks it from words like
   transparent / translucent / clear.
 - **`spool-scan.html`**: scan a spool (camera, Bluetooth scanner or type its number) and tap
-  where it is now: Shelf / Dryer / AMS 1-4 / External / Empty. One spool per AMS slot and on
+  where it is now: Shelf / Outside shelf / Dryer / AMS 1-4 / External / Empty. One spool per AMS slot and on
   External: putting one where another is offers to send the old one back to the shelf.
   Dryer records start, temperature and hours from the drying table (default PLA 50 C 4-6 h,
   PETG 65 C 8 h) and shows when it's done; a material not in the table is asked for.
