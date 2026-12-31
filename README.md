@@ -122,7 +122,7 @@ API (header `x-key`; read key can read, write key for the rest):
 
 | Call | What |
 |---|---|
-| `GET /api/spools` | `{ spools: [{ id, brand, material, colour, hex, netG, gramsLeft, place, received, dry? }], settings, reorder }`, oldest first. `place` = `shelf`, `dryer`, `ams1`-`ams4`, `ext`, `empty`. |
+| `GET /api/spools` | `{ spools: [{ id, brand, material, colour, hex, netG, gramsLeft, place, received, dry? }], settings, reorder }`, oldest first. `place` = `shelf`, `outside` (Outside shelf), `dryer`, `ams1`-`ams4`, `ext`, `empty`. |
 | `POST /api/spools/use` | `{ slot: "A1".."A4"\|"Ext" or spool: "SP-0001", grams, ref?, job? }` takes grams off after a print. Same `ref` = subtracted once. |
 | `POST /api/spools/ids` | `{ brand, material, colour, hex, clear, netG, received, count }` -> `{ ids, spool }`: reserves numbers for new labels, adds nothing |
 | `POST /api/spools/scan-in` | `{ id, brand, material, colour, hex, clear, netG, received }` (from a scanned label) -> `{ spool, added }` |

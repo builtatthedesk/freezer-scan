@@ -82,7 +82,7 @@
   "use strict";
   const { $, api, key, keyHash, esc, placeName, fmtG, whenDone, swatch, parseCode, nameOf } = SP;
   $("to-list").href = "spools.html" + keyHash;
-  const ORDER = ["shelf", "dryer", "ams1", "ams2", "ams3", "ams4", "ext", "empty"];
+  const ORDER = ["shelf", "dryer", "ams1", "ams2", "ams3", "ams4", "outside", "ext", "empty"];
   const SINGLE = new Set(["ams1", "ams2", "ams3", "ams4", "ext"]);
   let data = null, cur = null, canWrite = false;
 
@@ -120,7 +120,7 @@
       const b = document.createElement("button"); b.type = "button";
       const other = SINGLE.has(p) && data.spools.find(s => s.place === p && s.id !== cur.id);
       b.innerHTML = `${placeName(p)}${other ? `<small>has ${esc(other.colour || other.id)}</small>` : p === "dryer" && data.settings.drying[cur.material] ? `<small>${data.settings.drying[cur.material].tempC} °C ${data.settings.drying[cur.material].maxH} h</small>` : ""}`;
-      if (p === "shelf" || p === "dryer" || p === "empty") b.classList.add("wide2");
+      if (p === "shelf" || p === "dryer" || p === "outside") b.classList.add("wide2");
       b.classList.toggle("here", cur.place === p);
       b.disabled = !canWrite;
       b.onclick = () => move(p);
